@@ -4,7 +4,7 @@ const {
   handleDeleteUrl,
   handleGetAnalytics,
   handleListUrls,
-} = require('../controllers/url');
+} = require('./controller');
 
 const router = express.Router();
 
