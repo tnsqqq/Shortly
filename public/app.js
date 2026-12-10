@@ -6,6 +6,8 @@ const shortUrl = document.getElementById('shortUrl');
 const urlList = document.getElementById('urlList');
 const refreshBtn = document.getElementById('refreshBtn');
 const copyBtn = document.getElementById('copyBtn');
+const aliasInput = document.getElementById('aliasInput');
+const expiresAtInput = document.getElementById('expiresAtInput');
 const themeToggle = document.getElementById('themeToggle');
 const savedLinksKey = 'shortly.shortIds';
 let urlRefreshInProgress = false;
@@ -42,7 +44,7 @@ themeToggle.addEventListener('click', () => {
 });
 
 function isValidShortId(shortId) {
-  return /^[0-9A-Za-z]{9}$/.test(shortId);
+  return /^[A-Za-z0-9_-]{3,30}$/.test(shortId);
 }
 
 function getShortUrl(shortId) {
@@ -110,7 +112,7 @@ async function loadUrls({ showLoading = false } = {}) {
     const items = [];
     for (let index = 0; index < shortIds.length; index += shortIdsPerRequest) {
       const batch = shortIds.slice(index, index + shortIdsPerRequest);
-      const response = await fetch(`/url?ids=${encodeURIComponent(batch.join(','))}`, {
+      const response = await fetch(`/api/urls?ids=${encodeURIComponent(batch.join(','))}`, {
         cache: 'no-store',
       });
       const data = await response.json();
@@ -125,6 +127,12 @@ async function loadUrls({ showLoading = false } = {}) {
     }
 
     const itemsById = new Map(items.map((item) => [item.shortId, item]));
+    const returnedIds = new Set(items.map((item) => item.shortId));
+    const goneIds = shortIds.filter((shortId) => !returnedIds.has(shortId));
+    if (goneIds.length) {
+      goneIds.forEach(removeSavedShortId);
+    }
+
     const savedItems = shortIds
       .map((shortId) => itemsById.get(shortId))
       .filter(Boolean);
@@ -144,6 +152,7 @@ async function loadUrls({ showLoading = false } = {}) {
               <div class="url-meta">
                 <a class="url-link" href="${shortLink}" target="_blank" rel="noreferrer">${shortLink}</a>
                 <a class="url-link secondary" href="${item.redirectURL}" target="_blank" rel="noreferrer">${item.redirectURL}</a>
+                ${item.expiresAt ? `<span style="color:#b00020">${new Date(item.expiresAt) < new Date() ? ' [expired]' : ` [expires ${new Date(item.expiresAt).toLocaleDateString()}]`}</span>` : ''}
               </div>
               <div class="url-item-actions">
                 <button class="delete-button" type="button" data-short-id="${item.shortId}" aria-label="Delete short link">Delete</button>
@@ -211,12 +220,16 @@ form.addEventListener('submit', async (event) => {
 
   try {
     setMessage('Creating short link...', '');
-    const response = await fetch('/url', {
+    const response = await fetch('/api/urls', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ url: originalUrl }),
+      body: JSON.stringify({
+        url: originalUrl,
+        alias: aliasInput.value.trim() || undefined,
+        expiresAt: expiresAtInput.value || undefined,
+      }),
     });
 
     const data = await response.json();
@@ -229,6 +242,16 @@ form.addEventListener('submit', async (event) => {
     shortUrl.href = data.shortUrl;
     shortUrl.textContent = data.shortUrl;
     shortUrlCard.classList.remove('hidden');
+    const existingHint = shortUrlCard.querySelector('.expiry-hint');
+    if (existingHint) {
+      existingHint.remove();
+    }
+    if (data.expiresAt) {
+      const hint = document.createElement('p');
+      hint.className = 'message expiry-hint';
+      hint.textContent = `This link expires on ${new Date(data.expiresAt).toLocaleString()}.`;
+      shortUrlCard.appendChild(hint);
+    }
     setMessage(
       saved
         ? 'Short URL created successfully!'
@@ -236,6 +259,8 @@ form.addEventListener('submit', async (event) => {
       saved ? 'success' : 'error'
     );
     urlInput.value = '';
+    aliasInput.value = '';
+    expiresAtInput.value = '';
     await loadUrls();
   } catch (error) {
     setMessage(error.message, 'error');

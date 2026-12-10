@@ -1,10 +1,10 @@
-async function createShortUrl(pool, shortId, originalUrl) {
+async function createShortUrl(pool, shortId, originalUrl, { expiresAt, isCustom } = {}) {
   return pool.query(
-    `INSERT INTO short_urls (short_id, redirect_url)
-     VALUES ($1, $2)
+    `INSERT INTO short_urls (short_id, redirect_url, expires_at, is_custom)
+     VALUES ($1, $2, $3, $4)
      ON CONFLICT (short_id) DO NOTHING
      RETURNING short_id, redirect_url`,
-    [shortId, originalUrl]
+    [shortId, originalUrl, expiresAt, isCustom]
   );
 }
 
@@ -14,7 +14,7 @@ async function listShortUrls(pool, shortIds) {
   }
 
   const result = await pool.query(
-    `SELECT u.short_id, u.redirect_url, u.click_count,
+    `SELECT u.short_id, u.redirect_url, u.click_count, u.expires_at, u.is_active,
             (SELECT MAX(v.visited_at) FROM url_visits v WHERE v.short_id = u.short_id) AS last_visited
      FROM short_urls u
      WHERE u.short_id = ANY($1::text[])
@@ -23,6 +23,17 @@ async function listShortUrls(pool, shortIds) {
   );
 
   return result;
+}
+
+async function patchShortUrl(pool, shortId, isActive, expiresAt) {
+  return pool.query(
+    `UPDATE short_urls
+     SET is_active = COALESCE($2, is_active),
+         expires_at = COALESCE($3, expires_at)
+     WHERE short_id = $1
+     RETURNING short_id, is_active, expires_at`,
+    [shortId, isActive, expiresAt]
+  );
 }
 
 async function getUrlAnalytics(pool, shortId) {
@@ -51,25 +62,6 @@ async function getUrlAnalytics(pool, shortId) {
   };
 }
 
-async function trackRedirect(pool, shortId) {
-  const result = await pool.query(
-    `WITH updated AS (
-       UPDATE short_urls
-       SET click_count = click_count + 1
-       WHERE short_id = $1
-       RETURNING short_id, redirect_url
-     ), visit AS (
-       INSERT INTO url_visits (short_id)
-       SELECT short_id FROM updated
-       RETURNING short_id
-     )
-     SELECT redirect_url FROM updated`,
-    [shortId]
-  );
-
-  return result.rows[0]?.redirect_url || null;
-}
-
 async function deleteShortUrl(pool, shortId) {
   const result = await pool.query(
     'DELETE FROM short_urls WHERE short_id = $1 RETURNING short_id',
@@ -84,5 +76,5 @@ module.exports = {
   deleteShortUrl,
   getUrlAnalytics,
   listShortUrls,
-  trackRedirect,
+  patchShortUrl,
 };

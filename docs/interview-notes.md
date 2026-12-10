@@ -9,3 +9,12 @@
 - Graceful shutdown: `process.on('SIGTERM/SIGINT')` closes `server` then `pool.end()` before `process.exit(0)`.
 - Migration 001: reproduces current schema with `IF NOT EXISTS` via `node-pg-migrate`; not applied to a live DB in this phase (approval gate).
 - Tests: Jest + Supertest, 14/14 pass; no live DB required (mocks + validation-only routes); `npm ci` and `npm run lint` clean.
+
+## Phase 2: Data model and URL features
+
+- Migration 002: additive schema — `user_id uuid` (FK to `users` deferred to Phase 3; no `users` table yet), `expires_at`, `is_active DEFAULT true`, `is_custom DEFAULT false` on `short_urls`, plus index `(user_id, created_at DESC)`; new `click_events` table + index `(short_id, clicked_at)`; `url_visits` untouched; down migration reverses all changes. Not applied to a live DB — no disposable Postgres/Docker available in this environment.
+- Routes moved from `/url` to `/api/urls`; new `GET /:shortId` redirect returns 302 (`Cache-Control: no-store`), 410 when expired or disabled, 404 unknown.
+- Aliases: 3–30 chars `[A-Za-z0-9_-]`, reserved words (`api`, `health`, `login`, `register`, `assets`, `static`, `favicon.ico`, `robots.txt`) rejected with 400; conflicts return 409 via unique `short_id` (`INSERT ... ON CONFLICT DO NOTHING`), so parallel same-alias creates yield exactly one success.
+- `GET /api/urls` requires an explicit `ids` list (max 100; 400 otherwise); missing `ids` returns `[]` — never lists all rows.
+- Frontend: alias + expiry inputs on the form, expiry hint on the created card, expiry badge on list items, 409 alias-taken message, saved links dropped when the API no longer returns them.
+- Tests: 27 pass (5 suites); DB-dependent integration tests skip without a live Postgres; `npm run lint` clean.

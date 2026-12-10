@@ -3,6 +3,7 @@ const pinoHttp = require('pino-http');
 const logger = require('./config/logger');
 const { errorHandler } = require('./middleware/error');
 const urlRoutes = require('./modules/url/routes');
+const { handleRedirect } = require('./modules/url/controller');
 const path = require('path');
 
 function createApp() {
@@ -28,7 +29,9 @@ function createApp() {
     res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
   });
 
-  app.use('/url', urlRoutes);
+  app.use('/api/urls', urlRoutes);
+
+  app.get('/:shortId', handleRedirect);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Not found' });

@@ -7,10 +7,30 @@ const {
   deleteShortUrl: deleteShortUrlRepo,
   getUrlAnalytics: getUrlAnalyticsRepo,
   listShortUrls: listShortUrlsRepo,
-  trackRedirect: trackRedirectRepo,
+  patchShortUrl: patchShortUrlRepo,
 } = require('./repo');
 
-async function createShortUrl(originalUrl, origin) {
+const RESERVED_SHORTS = new Set([
+  'api',
+  'health',
+  'login',
+  'register',
+  'assets',
+  'static',
+  'favicon.ico',
+  'robots.txt',
+]);
+
+function parseFutureDate(value) {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime()) || parsed <= new Date()) {
+    return null;
+  }
+  return parsed;
+}
+
+async function createShortUrl(input, origin) {
+  const originalUrl = String(input?.url || '').trim();
   if (!originalUrl) {
     throw new AppError(400, 'URL is required');
   }
@@ -19,31 +39,71 @@ async function createShortUrl(originalUrl, origin) {
     throw new AppError(400, 'Please provide a valid absolute URL');
   }
 
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const shortId = generateShortId();
-    const result = await createShortUrlRepo(pool, shortId, originalUrl);
-
-    if (result.rows[0]) {
-      return {
-        id: shortId,
-        shortId,
-        shortUrl: `${origin}/${shortId}`,
-        redirectURL: result.rows[0].redirect_url,
-      };
+  let expiresAt = null;
+  if (input.expiresAt !== undefined && input.expiresAt !== null && input.expiresAt !== '') {
+    expiresAt = parseFutureDate(input.expiresAt);
+    if (!expiresAt) {
+      throw new AppError(400, 'Expiry must be a date in the future');
     }
   }
 
-  throw new Error('Unable to generate a unique short URL after several attempts');
+  let shortId;
+  let isCustom = false;
+
+  if (input.alias) {
+    if (!isValidShortId(input.alias)) {
+      throw new AppError(400, 'Alias must be 3 to 30 characters: A-Z, a-z, 0-9, underscore, hyphen');
+    }
+    if (RESERVED_SHORTS.has(input.alias)) {
+      throw new AppError(400, 'This alias is reserved');
+    }
+    shortId = input.alias;
+    isCustom = true;
+  } else {
+    shortId = generateShortId();
+  }
+
+  const insert = async () =>
+    createShortUrlRepo(pool, shortId, originalUrl, { expiresAt, isCustom });
+
+  let result;
+  if (isCustom) {
+    result = await insert();
+    if (!result.rows[0]) {
+      throw new AppError(409, 'This alias is already taken');
+    }
+  } else {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      result = await insert();
+      if (result.rows[0]) {
+        break;
+      }
+      shortId = generateShortId();
+    }
+    if (!result.rows[0]) {
+      throw new Error('Unable to generate a unique short URL after several attempts');
+    }
+  }
+
+  return {
+    id: shortId,
+    shortId,
+    shortUrl: `${origin}/${shortId}`,
+    redirectURL: result.rows[0].redirect_url,
+    expiresAt: expiresAt ? expiresAt.toISOString() : null,
+    isCustom,
+  };
 }
 
 async function listShortUrls(shortIds) {
   const result = await listShortUrlsRepo(pool, shortIds);
-
   return result.rows.map((row) => ({
     shortId: row.short_id,
     redirectURL: row.redirect_url,
     totalClicks: Number(row.click_count),
     lastVisited: row.last_visited ? new Date(row.last_visited).getTime() : null,
+    expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null,
+    isActive: row.is_active,
   }));
 }
 
@@ -51,16 +111,54 @@ async function getUrlAnalytics(shortId) {
   return getUrlAnalyticsRepo(pool, shortId);
 }
 
-async function trackRedirect(shortId) {
-  return trackRedirectRepo(pool, shortId);
+async function patchShortUrl(shortId, updates) {
+  if (!isValidShortId(shortId)) {
+    throw new AppError(400, 'Invalid short URL ID');
+  }
+
+  let expiresAt = null;
+  if (updates.expiresAt !== undefined && updates.expiresAt !== null && updates.expiresAt !== '') {
+    expiresAt = parseFutureDate(updates.expiresAt);
+    if (!expiresAt) {
+      throw new AppError(400, 'Expiry must be a date in the future');
+    }
+  }
+
+  const result = await patchShortUrlRepo(pool, shortId, updates.isActive, expiresAt);
+  if (!result.rows[0]) {
+    throw new AppError(404, 'Short URL not found');
+  }
+  return result.rows[0];
 }
 
 async function deleteShortUrl(shortId) {
   if (!isValidShortId(shortId)) {
     throw new AppError(400, 'Invalid short URL ID');
   }
-
   return deleteShortUrlRepo(pool, shortId);
+}
+
+async function getRedirectTarget(shortId) {
+  if (!isValidShortId(shortId)) {
+    return null;
+  }
+
+  const activeResult = await pool.query(
+    `SELECT redirect_url FROM short_urls
+     WHERE short_id = $1
+       AND is_active
+       AND (expires_at IS NULL OR expires_at > now())`,
+    [shortId]
+  );
+  if (activeResult.rows[0]) {
+    await pool.query('UPDATE short_urls SET click_count = click_count + 1 WHERE short_id = $1', [
+      shortId,
+    ]);
+    return { redirectUrl: activeResult.rows[0].redirect_url };
+  }
+
+  const existsResult = await pool.query('SELECT 1 FROM short_urls WHERE short_id = $1', [shortId]);
+  return existsResult.rows[0] ? { gone: true } : null;
 }
 
 module.exports = {
@@ -68,5 +166,6 @@ module.exports = {
   deleteShortUrl,
   getUrlAnalytics,
   listShortUrls,
-  trackRedirect,
+  patchShortUrl,
+  getRedirectTarget,
 };

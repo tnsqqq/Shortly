@@ -49,6 +49,10 @@
           <form id="urlForm">
             <label for="urlInput">Long URL</label>
             <input id="urlInput" type="url" placeholder="https://example.com/a-long-link" required />
+            <label for="aliasInput">Custom alias (optional)</label>
+            <input id="aliasInput" type="text" placeholder="my-link" maxlength="30" />
+            <label for="expiresAtInput">Expires at (optional)</label>
+            <input id="expiresAtInput" type="datetime-local" />
             <button class="primary-button" type="submit">Shorten link</button>
           </form>
 

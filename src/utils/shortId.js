@@ -23,7 +23,7 @@ function generateShortId(length = 9) {
 }
 
 function isValidShortId(shortId) {
-  return /^[0-9A-Za-z]{9}$/.test(shortId);
+  return /^[A-Za-z0-9_-]{3,30}$/.test(shortId);
 }
 
 module.exports = { generateShortId, isValidShortId };
