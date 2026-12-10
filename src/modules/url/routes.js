@@ -1,4 +1,7 @@
 const express = require('express');
+const z = require('zod');
+const { requireAuth } = require('../../middleware/auth');
+const { validate } = require('../../middleware/validate');
 const {
   handleGenerateNewShortURL,
   handleDeleteUrl,
@@ -10,11 +13,23 @@ const {
 
 const router = express.Router();
 
-router.get('/', handleListUrls);
+// Every /api/urls endpoint requires an authenticated session.
+router.use(requireAuth);
+
+const zCodeParams = z.object({
+  code: z.string().min(3).max(30).regex(/^[A-Za-z0-9_-]+$/),
+});
+
+const zListQuery = z.object({
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+router.get('/', validate({ query: zListQuery }), handleListUrls);
 router.post('/', handleGenerateNewShortURL);
-router.patch('/:code', handlePatchUrl);
-router.delete('/:code', handleDeleteUrl);
-router.get('/:code/analytics', handleGetAnalytics);
+router.patch('/:code', validate({ params: zCodeParams }), handlePatchUrl);
+router.delete('/:code', validate({ params: zCodeParams }), handleDeleteUrl);
+router.get('/:code/analytics', validate({ params: zCodeParams }), handleGetAnalytics);
 
 module.exports = router;
 

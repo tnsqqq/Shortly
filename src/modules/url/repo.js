@@ -1,45 +1,56 @@
-async function createShortUrl(pool, shortId, originalUrl, { expiresAt, isCustom } = {}) {
+async function createShortUrl(pool, shortId, originalUrl, { expiresAt, isCustom, userId } = {}) {
   return pool.query(
-    `INSERT INTO short_urls (short_id, redirect_url, expires_at, is_custom)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO short_urls (short_id, redirect_url, expires_at, is_custom, user_id)
+     VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (short_id) DO NOTHING
      RETURNING short_id, redirect_url`,
-    [shortId, originalUrl, expiresAt, isCustom]
+    [shortId, originalUrl, expiresAt, isCustom, userId],
   );
 }
 
-async function listShortUrls(pool, shortIds) {
-  if (shortIds === null || (Array.isArray(shortIds) && shortIds.length === 0)) {
-    return { rows: [] };
+async function listShortUrls(pool, userId, { cursor, limit } = {}) {
+  const values = [userId];
+  let sql = `
+    SELECT u.short_id, u.redirect_url, u.click_count, u.expires_at, u.is_active, u.created_at
+    FROM short_urls u
+    WHERE u.user_id = $1
+  `;
+
+  if (cursor) {
+    values.push(cursor);
+    sql += `AND u.created_at < $${values.length} `;
   }
 
-  const result = await pool.query(
-    `SELECT u.short_id, u.redirect_url, u.click_count, u.expires_at, u.is_active,
-            (SELECT MAX(v.visited_at) FROM url_visits v WHERE v.short_id = u.short_id) AS last_visited
-     FROM short_urls u
-     WHERE u.short_id = ANY($1::text[])
-     ORDER BY u.created_at DESC`,
-    [shortIds]
-  );
+  values.push(limit);
+  sql += `ORDER BY u.created_at DESC LIMIT $${values.length}`;
 
-  return result;
+  return pool.query(sql, values);
 }
 
-async function patchShortUrl(pool, shortId, isActive, expiresAt) {
+async function patchShortUrl(pool, shortId, userId, isActive, expiresAt) {
   return pool.query(
     `UPDATE short_urls
      SET is_active = COALESCE($2, is_active),
          expires_at = COALESCE($3, expires_at)
      WHERE short_id = $1
+       AND user_id = $2
      RETURNING short_id, is_active, expires_at`,
-    [shortId, isActive, expiresAt]
+    [shortId, isActive, expiresAt, userId],
   );
 }
 
-async function getUrlAnalytics(pool, shortId) {
+async function getUrlAnalytics(pool, shortId, userId) {
+  const ownershipResult = await pool.query(
+    'SELECT 1 FROM short_urls WHERE short_id = $1 AND user_id = $2',
+    [shortId, userId],
+  );
+  if (!ownershipResult.rows[0]) {
+    return null;
+  }
+
   const urlResult = await pool.query(
     'SELECT click_count FROM short_urls WHERE short_id = $1',
-    [shortId]
+    [shortId],
   );
   const url = urlResult.rows[0];
   if (!url) {
@@ -50,7 +61,7 @@ async function getUrlAnalytics(pool, shortId) {
     `SELECT visited_at FROM url_visits
      WHERE short_id = $1
      ORDER BY visited_at ASC`,
-    [shortId]
+    [shortId],
   );
 
   return {
@@ -62,10 +73,10 @@ async function getUrlAnalytics(pool, shortId) {
   };
 }
 
-async function deleteShortUrl(pool, shortId) {
+async function deleteShortUrl(pool, shortId, userId) {
   const result = await pool.query(
-    'DELETE FROM short_urls WHERE short_id = $1 RETURNING short_id',
-    [shortId]
+    'DELETE FROM short_urls WHERE short_id = $1 AND user_id = $2 RETURNING short_id',
+    [shortId, userId],
   );
 
   return result.rows[0]?.short_id || null;

@@ -18,12 +18,20 @@
     "lint": "eslint src"
   },
   "jest": {
-    "setupFiles": ["./tests/setup.js"],
-    "testMatch": ["**/tests/**/*.test.js"]
+    "setupFiles": [
+      "./tests/setup.js"
+    ],
+    "testMatch": [
+      "**/tests/**/*.test.js"
+    ]
   },
   "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
     "dotenv": "^17.0.1",
     "express": "^5.2.1",
+    "helmet": "^9.0.0",
+    "jsonwebtoken": "^9.0.3",
     "node-pg-migrate": "^9.0.1",
     "pg": "^8.23.1",
     "pino": "^10.4.0",

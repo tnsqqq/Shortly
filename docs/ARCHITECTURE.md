@@ -26,3 +26,17 @@
 | Worker job fails | 5 attempts, exponential backoff; failed jobs retained |
 | Postgres down | `/health` returns 503; cached redirects work up to cache TTL |
 | Link deleted/disabled/expired | Cache entry deleted on change; max staleness documented |
+
+## Security checklist
+
+- Auth: email + password, bcryptjs cost 12, JWT in httpOnly SameSite=Lax cookie (+Secure in prod), 7-day expiry. `password_hash` never returned or logged.
+- All `/api/urls*` routes require `requireAuth`; unauthenticated requests get 401.
+- Ownership enforced in the repo layer (`WHERE short_id=$1 AND user_id=$2`); other users' links return 404.
+- zod validation on all bodies, params, queries via `validate` middleware.
+- `helmet` CSP restricts scripts/styles/fonts to self + Google fonts; `object-src 'none'`, `frame-ancestors 'none'`.
+- `cookie-parser` parses the JWT cookie; `X-Content-Type-Options` etc. set by helmet.
+- Mutating routes require `Content-Type: application/json` and a matching `Origin`.
+- In-memory rate limit on auth routes: 10 per 15 min per IP (Redis store in Phase 4).
+- Secrets only via env (`JWT_SECRET` min 32 chars); never logged or returned.
+- Frontend stores session in sessionStorage; localStorage ID list removed; links owned server-side per user.
+- Redirect stays public and exposes no private fields.

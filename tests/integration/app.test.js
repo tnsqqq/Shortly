@@ -2,35 +2,48 @@ const request = require('supertest');
 const { createApp } = require('../../src/app');
 const assert = require('node:assert/strict');
 
-test('POST /api/urls rejects invalid URL without touching the database', async () => {
+test('POST /api/urls requires authentication (401 without session)', async () => {
   const app = createApp();
   const res = await request(app)
     .post('/api/urls')
-    .send({ url: 'javascript:alert(1)' })
+    .send({ url: 'https://example.com/page' })
     .set('Content-Type', 'application/json');
-  assert.equal(res.status, 400);
-  assert.equal(res.body.status, 'fail');
+  assert.equal(res.status, 401);
 });
 
-test('POST /api/urls rejects missing URL', async () => {
+test('GET /api/urls requires authentication (401 without session)', async () => {
+  const app = createApp();
+  const res = await request(app).get('/api/urls');
+  assert.equal(res.status, 401);
+});
+
+test('DELETE /api/urls/:code requires authentication (401 without session)', async () => {
+  const app = createApp();
+  const res = await request(app).delete('/api/urls/abc123');
+  assert.equal(res.status, 401);
+});
+
+test('GET /api/auth/me requires authentication (401 without session)', async () => {
+  const app = createApp();
+  const res = await request(app).get('/api/auth/me');
+  assert.equal(res.status, 401);
+});
+
+test('POST /api/auth/register rejects missing fields', async () => {
   const app = createApp();
   const res = await request(app)
-    .post('/api/urls')
+    .post('/api/auth/register')
     .send({})
     .set('Content-Type', 'application/json');
   assert.equal(res.status, 400);
 });
 
-test('GET /api/urls without ids returns an empty array without the database', async () => {
+test('POST /api/auth/register rejects short password', async () => {
   const app = createApp();
-  const res = await request(app).get('/api/urls');
-  assert.equal(res.status, 200);
-  assert.deepEqual(res.body, []);
-});
-
-test('DELETE /api/urls with an invalid short id returns 400', async () => {
-  const app = createApp();
-  const res = await request(app).delete('/api/urls/not-valid-id!');
+  const res = await request(app)
+    .post('/api/auth/register')
+    .send({ email: 'a@b.com', password: 'short' })
+    .set('Content-Type', 'application/json');
   assert.equal(res.status, 400);
 });
 

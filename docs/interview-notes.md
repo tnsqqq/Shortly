@@ -18,3 +18,19 @@
 - `GET /api/urls` requires an explicit `ids` list (max 100; 400 otherwise); missing `ids` returns `[]` — never lists all rows.
 - Frontend: alias + expiry inputs on the form, expiry hint on the created card, expiry badge on list items, 409 alias-taken message, saved links dropped when the API no longer returns them.
 - Tests: 27 pass (5 suites); DB-dependent integration tests skip without a live Postgres; `npm run lint` clean.
+
+## Phase 3: Authentication and authorization
+
+- Auth module: `src/modules/auth/{routes,controller,service,repo,schema}.js`. Register/login/logout/me. Passwords hashed with bcryptjs cost 12; JWT signed with `JWT_SECRET`, 7-day expiry, stored in httpOnly SameSite=Lax (+Secure in prod) cookie named `token`. `password_hash` never returned or logged.
+- `requireAuth` middleware gates all `/api/urls*` routes; unauthenticated requests get 401. `/me` also requires auth.
+- Ownership enforced in repo layer (`WHERE short_id=$1 AND user_id=$2`); other users' links return 404 (not 403).
+- `validate` middleware applies zod schemas to body/params/query. Mutating routes require `Content-Type: application/json` and matching `Origin`.
+- In-memory rate limit on auth routes: 10 per 15 min per IP (Redis store deferred to Phase 4).
+- `helmet` CSP allows scripts/styles/fonts from self + Google fonts; `object-src 'none'`, `frame-ancestors 'none'`.
+- `cookie-parser` parses the JWT cookie; request serializer strips `cookie`/`authorization` headers from logs.
+- Frontend rewritten: login/register UI in `index.html`, `app.js` checks `/api/auth/me` on load, persists session in `sessionStorage`, lists links via cursor pagination (`?cursor=&limit=`), drops the localStorage ID list. Mutating/fetch calls send `credentials: 'same-origin'`.
+- Migration 003: additive — `users` table + FK `short_urls.user_id -> users(id) ON DELETE CASCADE`. Not applied to a live DB (no disposable Postgres available).
+- Tests: 40 pass (6 suites); unit tests cover auth middleware, hash/compare, rate limit; integration tests cover auth validation, 401 on unauthenticated `/api/urls`, ownership 404, cursor pagination; DB-gated tests skip without Postgres. `npm run lint` clean.
+- Trade-off: in-memory rate limit is per-process (not shared across workers); replaced by Redis in Phase 4.
+- Failure mode: JWT verification failure yields 401 without logging the token; DB down on `/me` is prevented by `requireAuth` short-circuiting before any query.
+- How tested: unit + integration suites, 40/40 pass; no live DB so ownership/integration DB tests skip.

@@ -7,7 +7,7 @@ const envSchema = z.object({
   PORT: z.coerce.number().default(8001),
   DATABASE_URL: z.string().url(),
   REDIS_URL: z.string().optional(),
-  JWT_SECRET: z.string().optional(),
+  JWT_SECRET: z.string().min(32).optional(),
   BASE_URL: z.string().url().optional(),
   CACHE_TTL_SECONDS: z.coerce.number().default(3600),
 });

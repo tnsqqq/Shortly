@@ -1,17 +1,53 @@
 const express = require('express');
 const pinoHttp = require('pino-http');
+const cookieParser = require('cookie-parser');
+const helmet = require('helmet');
 const logger = require('./config/logger');
 const { errorHandler } = require('./middleware/error');
+const authRoutes = require('./modules/auth/routes');
 const urlRoutes = require('./modules/url/routes');
 const { handleRedirect } = require('./modules/url/controller');
 const path = require('path');
 
+function requestSerializer(req) {
+  const headers = { ...req.headers };
+  delete headers.cookie;
+  delete headers.authorization;
+  return { method: req.method, url: req.url, headers };
+}
+
 function createApp() {
   const app = express();
 
-  app.use(pinoHttp({ logger }));
+  app.use(
+    pinoHttp({
+      logger,
+      serializers: { req: requestSerializer },
+    }),
+  );
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ['\'self\''],
+          scriptSrc: ['\'self\''],
+          styleSrc: ['\'self\'', 'https://fonts.googleapis.com'],
+          fontSrc: ['\'self\'', 'https://fonts.gstatic.com'],
+          connectSrc: [
+            '\'self\'',
+            'https://fonts.googleapis.com',
+            'https://fonts.gstatic.com',
+          ],
+          imgSrc: ['\'self\''],
+          objectSrc: ['\'none\''],
+          frameAncestors: ['\'none\''],
+        },
+      },
+    }),
+  );
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: false }));
+  app.use(cookieParser());
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
   app.get('/health', async (_req, res) => {
@@ -29,6 +65,7 @@ function createApp() {
     res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
   });
 
+  app.use('/api/auth', authRoutes);
   app.use('/api/urls', urlRoutes);
 
   app.get('/:shortId', handleRedirect);

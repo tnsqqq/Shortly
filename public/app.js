@@ -9,17 +9,38 @@ const copyBtn = document.getElementById('copyBtn');
 const aliasInput = document.getElementById('aliasInput');
 const expiresAtInput = document.getElementById('expiresAtInput');
 const themeToggle = document.getElementById('themeToggle');
-const savedLinksKey = 'shortly.shortIds';
+
+const authView = document.getElementById('auth-view');
+const appView = document.getElementById('app-view');
+const loginBtn = document.getElementById('loginBtn');
+const logoutBtn = document.getElementById('logoutBtn');
+const navEmail = document.getElementById('navEmail');
+const showRegisterBtn = document.getElementById('showRegisterBtn');
+const showLoginBtn = document.getElementById('showLoginBtn');
+const loginForm = document.getElementById('loginForm');
+const registerForm = document.getElementById('registerForm');
+const loginTab = document.querySelector('[data-tab="login"]');
+const registerTab = document.querySelector('[data-tab="register"]');
+const loginEmail = document.getElementById('loginEmail');
+const loginPassword = document.getElementById('loginPassword');
+const registerEmail = document.getElementById('registerEmail');
+const registerPassword = document.getElementById('registerPassword');
+const loginMessage = document.getElementById('authMessage');
+const registerMessage = document.getElementById('registerMessage');
+
 let urlRefreshInProgress = false;
 let refreshQueued = false;
 let hasLoadedUrlList = false;
 const shortIdsPerRequest = 100;
 let isDarkMode = false;
 
-try {
-  isDarkMode = window.localStorage.getItem('shortly.theme') === 'dark';
-} catch (error) {
-  console.error('Unable to read theme preference from localStorage:', error);
+function getShortUrl(shortId) {
+  return `${window.location.origin}/${shortId}`;
+}
+
+function setMessage(element, text, type = '') {
+  element.textContent = text;
+  element.className = `message ${type}`.trim();
 }
 
 function applyTheme() {
@@ -28,6 +49,12 @@ function applyTheme() {
   themeToggle.setAttribute('aria-label', label);
   themeToggle.setAttribute('title', label);
   themeToggle.setAttribute('aria-pressed', String(isDarkMode));
+}
+
+try {
+  isDarkMode = window.localStorage.getItem('shortly.theme') === 'dark';
+} catch (error) {
+  console.error('Unable to read theme preference from localStorage:', error);
 }
 
 applyTheme();
@@ -43,59 +70,133 @@ themeToggle.addEventListener('click', () => {
   }
 });
 
-function isValidShortId(shortId) {
-  return /^[A-Za-z0-9_-]{3,30}$/.test(shortId);
+function isAuthenticated() {
+  return !!sessionStorage.getItem('shortly.authed');
 }
 
-function getShortUrl(shortId) {
-  return `${window.location.origin}/${shortId}`;
+function setAuthenticated(value) {
+  if (value) {
+    sessionStorage.setItem('shortly.authed', '1');
+  } else {
+    sessionStorage.removeItem('shortly.authed');
+  }
+  updateNav();
 }
 
-function setMessage(text, type = '') {
-  message.textContent = text;
-  message.className = `message ${type}`.trim();
+async function fetchJson(path, options = {}) {
+  const headers = { ...options.headers };
+  if (options.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const response = await fetch(path, { ...options, headers, credentials: 'same-origin' });
+
+  if (response.status === 401) {
+    throw new Error('Session expired. Please log in again.');
+  }
+
+  const data = await response.json().catch(() => ({}));
+  return { ok: response.ok, status: response.status, data };
+}
+
+async function checkSession() {
+  try {
+    const { ok, status, data } = await fetchJson('/api/auth/me');
+    if (ok && data && data.email) {
+      setAuthenticated(true);
+      navEmail.textContent = data.email;
+      showApp();
+      return;
+    }
+  } catch {
+    // fall through to unauthenticated
+  }
+
+  setAuthenticated(false);
+  showAuth();
+}
+
+function updateNav() {
+  const authed = isAuthenticated();
+  loginBtn.classList.toggle('hidden', authed);
+  logoutBtn.classList.toggle('hidden', !authed);
+  navEmail.classList.toggle('hidden', !authed);
+}
+
+function showApp() {
+  authView.classList.add('hidden');
+  appView.classList.remove('hidden');
+  loadUrls({ showLoading: true });
+}
+
+function showAuth() {
+  appView.classList.add('hidden');
+  authView.classList.remove('hidden');
+  loginForm.classList.remove('hidden');
+  registerForm.classList.add('hidden');
+  loginTab.classList.add('auth-tab-active');
+  registerTab.classList.remove('auth-tab-active');
+}
+
+async function login({ email, password }, messageEl) {
+  const { ok, status, data, error } = await fetchJson('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+
+  if (!ok) {
+    setMessage(messageEl, data.message || data.error || 'Unable to log in', 'error');
+    return false;
+  }
+
+  setAuthenticated(true);
+  navEmail.textContent = data.email;
+  showApp();
+  return true;
+}
+
+async function register({ email, password }, messageEl) {
+  const { ok, status, data, error } = await fetchJson('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+
+  if (!ok) {
+    setMessage(registerMessage, error || data || 'Unable to create account', 'error');
+    return false;
+  }
+
+  setMessage(registerMessage, 'Account created. Please log in.', 'success');
+  return true;
+}
+
+async function logout() {
+  await fetchJson('/api/auth/logout', { method: 'POST' });
+  setAuthenticated(false);
+  showAuth();
 }
 
 function getSavedShortIds() {
-  try {
-    const storedIds = JSON.parse(window.localStorage.getItem(savedLinksKey) || '[]');
-    return Array.isArray(storedIds)
-      ? [...new Set(storedIds.filter(isValidShortId))]
-      : [];
-  } catch (error) {
-    console.error('Unable to read saved links from localStorage:', error);
-    return [];
-  }
+  // Legacy localStorage ID list removed in Phase 3: links are owned by the user
+  // and fetched from the API via cursor pagination.
+  return [];
 }
 
-function saveShortId(shortId) {
-  try {
-    const ids = getSavedShortIds().filter((id) => id !== shortId);
-    window.localStorage.setItem(savedLinksKey, JSON.stringify([shortId, ...ids]));
-    return true;
-  } catch (error) {
-    console.error('Unable to save link in localStorage:', error);
-    return false;
-  }
+function saveShortId() {
+  // No-op: short links are stored server-side per user.
+  return true;
 }
 
-function removeSavedShortId(shortId) {
-  try {
-    const storedIds = JSON.parse(window.localStorage.getItem(savedLinksKey) || '[]');
-    if (!Array.isArray(storedIds)) {
-      return;
-    }
-
-    const remainingIds = storedIds.filter(
-      (savedId) => isValidShortId(savedId) && savedId !== shortId
-    );
-    window.localStorage.setItem(savedLinksKey, JSON.stringify(remainingIds));
-  } catch (error) {
-    console.error('Unable to remove deleted link from localStorage:', error);
-  }
+function removeSavedShortId() {
+  // No-op: deletions are reflected by the API.
 }
 
 async function loadUrls({ showLoading = false } = {}) {
+  if (!isAuthenticated()) {
+    showAuth();
+    return;
+  }
+
   if (urlRefreshInProgress) {
     refreshQueued = true;
     return null;
@@ -104,46 +205,41 @@ async function loadUrls({ showLoading = false } = {}) {
   urlRefreshInProgress = true;
   urlList.setAttribute('aria-busy', 'true');
   if (showLoading || !hasLoadedUrlList) {
-    urlList.innerHTML = '<div class="url-item"><div class="url-meta">Loading saved links...</div></div>';
+    urlList.innerHTML = '<div class="url-item"><div class="url-meta">Loading your links...</div></div>';
   }
 
+  let cursor;
+  const allItems = [];
+
   try {
-    const shortIds = getSavedShortIds();
-    const items = [];
-    for (let index = 0; index < shortIds.length; index += shortIdsPerRequest) {
-      const batch = shortIds.slice(index, index + shortIdsPerRequest);
-      const response = await fetch(`/api/urls?ids=${encodeURIComponent(batch.join(','))}`, {
+    do {
+      const params = new URLSearchParams({ limit: shortIdsPerRequest });
+      if (cursor) {
+        params.set('cursor', cursor);
+      }
+
+      const { ok, status, data } = await fetchJson(`/api/urls?${params.toString()}`, {
         cache: 'no-store',
       });
-      const data = await response.json();
 
-      if (!response.ok) {
+      if (!ok) {
         throw new Error(data.error || 'Unable to load links');
       }
-      if (!Array.isArray(data)) {
-        throw new Error('The link stats response was invalid');
+      if (!Array.isArray(data.items)) {
+        throw new Error('The link list response was invalid');
       }
-      items.push(...data);
-    }
 
-    const itemsById = new Map(items.map((item) => [item.shortId, item]));
-    const returnedIds = new Set(items.map((item) => item.shortId));
-    const goneIds = shortIds.filter((shortId) => !returnedIds.has(shortId));
-    if (goneIds.length) {
-      goneIds.forEach(removeSavedShortId);
-    }
+      allItems.push(...data.items);
+      cursor = data.nextCursor;
+    } while (cursor);
 
-    const savedItems = shortIds
-      .map((shortId) => itemsById.get(shortId))
-      .filter(Boolean);
-
-    if (!savedItems.length) {
-      urlList.innerHTML = '<div class="url-item"><div class="url-meta"><span class="url-link secondary">No links created in this browser yet.</span></div></div>';
+    if (!allItems.length) {
+      urlList.innerHTML = '<div class="url-item"><div class="url-meta">No links created yet.</div></div>';
       hasLoadedUrlList = true;
       return true;
     }
 
-    urlList.innerHTML = savedItems
+    urlList.innerHTML = allItems
       .map(
         (item) => {
           const shortLink = getShortUrl(item.shortId);
@@ -166,9 +262,9 @@ async function loadUrls({ showLoading = false } = {}) {
     return true;
   } catch (error) {
     console.error('Unable to load saved links:', error);
-    urlList.innerHTML = '<div class="url-item"><div class="url-meta">Unable to load saved links. Try refreshing.</div></div>';
+    urlList.innerHTML = '<div class="url-item"><div class="url-meta">Unable to load your links. Try refreshing.</div></div>';
     hasLoadedUrlList = false;
-    setMessage('Unable to refresh links. Please try again.', 'error');
+    setMessage(message, 'Unable to refresh links. Please try again.', 'error');
     return false;
   } finally {
     urlRefreshInProgress = false;
@@ -188,27 +284,25 @@ urlList.addEventListener('click', async (event) => {
 
   const { shortId } = deleteButton.dataset;
   const shortLink = getShortUrl(shortId);
-  if (!window.confirm(`Permanently delete ${shortLink}? It will stop working for everyone.`)) {
+  if (!window.confirm(`Permanently delete ${shortLink}?`)) {
     return;
   }
 
   deleteButton.disabled = true;
   try {
-    const response = await fetch(`/url/${encodeURIComponent(shortId)}`, {
+    const { ok, data } = await fetchJson(`/api/urls/${encodeURIComponent(shortId)}`, {
       method: 'DELETE',
     });
-    const data = await response.json();
 
-    if (!response.ok) {
+    if (!ok) {
       throw new Error(data.error || 'Unable to delete short link');
     }
 
-    removeSavedShortId(shortId);
-    setMessage('Short link deleted. It no longer works for anyone.', 'success');
+    setMessage(message, 'Short link deleted.', 'success');
     await loadUrls({ showLoading: true });
   } catch (error) {
     console.error('Unable to delete short link:', error);
-    setMessage(error.message || 'Unable to delete short link. Please try again.', 'error');
+    setMessage(message, error.message || 'Unable to delete short link. Please try again.', 'error');
     deleteButton.disabled = false;
   }
 });
@@ -230,6 +324,7 @@ form.addEventListener('submit', async (event) => {
         alias: aliasInput.value.trim() || undefined,
         expiresAt: expiresAtInput.value || undefined,
       }),
+      credentials: 'same-origin',
     });
 
     const data = await response.json();
@@ -238,7 +333,6 @@ form.addEventListener('submit', async (event) => {
       throw new Error(data.error || 'Unable to create short link');
     }
 
-    const saved = saveShortId(data.shortId);
     shortUrl.href = data.shortUrl;
     shortUrl.textContent = data.shortUrl;
     shortUrlCard.classList.remove('hidden');
@@ -253,10 +347,8 @@ form.addEventListener('submit', async (event) => {
       shortUrlCard.appendChild(hint);
     }
     setMessage(
-      saved
-        ? 'Short URL created successfully!'
-        : 'Short URL created, but this browser could not save it to localStorage.',
-      saved ? 'success' : 'error'
+      'Short URL created successfully!',
+      'success'
     );
     urlInput.value = '';
     aliasInput.value = '';
@@ -298,14 +390,64 @@ window.addEventListener('pageshow', (event) => {
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
-    refreshDashboard();
+    loadUrls();
   }
 });
 
 setInterval(() => {
-  if (!document.hidden) {
+  if (!document.hidden && isAuthenticated()) {
     loadUrls();
   }
 }, 15000);
 
-loadUrls({ showLoading: true });
+loginTab.addEventListener('click', () => {
+  loginForm.classList.remove('hidden');
+  registerForm.classList.add('hidden');
+  loginTab.classList.add('auth-tab-active');
+  registerTab.classList.remove('auth-tab-active');
+  loginEmail.focus();
+});
+
+registerTab.addEventListener('click', () => {
+  registerForm.classList.remove('hidden');
+  loginForm.classList.add('hidden');
+  registerTab.classList.add('auth-tab-active');
+  loginTab.classList.remove('auth-tab-active');
+  registerEmail.focus();
+});
+
+showRegisterBtn.addEventListener('click', () => {
+  registerForm.classList.remove('hidden');
+  loginForm.classList.add('hidden');
+  registerTab.classList.add('auth-tab-active');
+  loginTab.classList.remove('auth-tab-active');
+  registerEmail.focus();
+});
+
+showLoginBtn.addEventListener('click', () => {
+  loginForm.classList.remove('hidden');
+  registerForm.classList.add('hidden');
+  loginTab.classList.add('auth-tab-active');
+  registerTab.classList.remove('auth-tab-active');
+  loginEmail.focus();
+});
+
+loginForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const email = loginEmail.value.trim();
+  const password = loginPassword.value;
+  await login({ email, password }, loginMessage);
+});
+
+registerForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const email = registerEmail.value.trim();
+  const password = registerPassword.value;
+  await register({ email, password }, registerMessage);
+});
+
+logoutBtn.addEventListener('click', async () => {
+  await logout();
+});
+
+checkSession();

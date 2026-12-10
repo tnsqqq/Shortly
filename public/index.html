@@ -19,6 +19,9 @@
       <span>shortly</span>
     </a>
     <div class="nav-actions">
+      <span id="navEmail" class="nav-email"></span>
+      <button id="loginBtn" class="theme-toggle" type="button">Log in</button>
+      <button id="logoutBtn" class="theme-toggle hidden" type="button">Log out</button>
       <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark mode" title="Switch to dark mode" aria-pressed="false">
         <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
         <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></svg>
@@ -26,7 +29,43 @@
     </div>
   </nav>
 
-  <main>
+  <section id="auth-view" class="auth-view hidden" aria-labelledby="authHeading">
+    <div class="content-inner">
+      <div class="section-heading">
+        <div>
+          <h2 id="authHeading">Sign in</h2>
+          <button id="showRegisterBtn" type="button" class="secondary-button">Create an account</button>
+        </div>
+      </div>
+
+      <div id="authTabs" class="auth-tabs">
+        <div class="auth-tab auth-tab-active" data-tab="login">Log in</div>
+        <div class="auth-tab" data-tab="register">Create account</div>
+      </div>
+
+      <form id="loginForm" class="auth-form">
+        <label for="loginEmail">Email</label>
+        <input id="loginEmail" type="email" placeholder="you@example.com" required />
+        <label for="loginPassword">Password</label>
+        <input id="loginPassword" type="password" placeholder="••••••••" required minlength="8" />
+        <div id="authMessage" class="message" aria-live="polite"></div>
+        <button class="primary-button" type="submit">Log in</button>
+      </form>
+
+      <form id="registerForm" class="auth-form hidden">
+        <label for="registerEmail">Email</label>
+        <input id="registerEmail" type="email" placeholder="you@example.com" required />
+        <label for="registerPassword">Password</label>
+        <input id="registerPassword" type="password" placeholder="••••••••" required minlength="8" />
+        <div id="registerMessage" class="message" aria-live="polite"></div>
+        <button class="primary-button" type="submit">Create account</button>
+      </form>
+
+      <p class="auth-hint">Already have an account? <button id="showLoginBtn" type="button">Log in</button></p>
+    </div>
+  </section>
+
+  <main id="app-view" class="hidden">
     <section class="hero-band">
       <div class="hero-inner">
         <div class="hero-copy">
@@ -84,7 +123,7 @@
           </button>
         </div>
         <div id="urlList" class="url-list" aria-live="polite" aria-busy="true">
-          <div class="url-item"><div class="url-meta">Loading saved links...</div></div>
+          <div class="url-item"><div class="url-meta">Loading your links...</div></div>
         </div>
       </div>
     </section>
