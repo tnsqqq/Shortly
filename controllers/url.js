@@ -36,6 +36,10 @@ async function handleListUrls(req, res) {
   const idsParameter = new URL(req.originalUrl, 'http://localhost').searchParams.get('ids');
   const shortIds = idsParameter === null ? null : idsParameter.split(',').filter(Boolean);
 
+  if (shortIds === null) {
+    return res.json([]);
+  }
+
   try {
     const entries = await withPostgres(process.env, (db) => listShortUrls(db, shortIds));
     return res.json(entries);

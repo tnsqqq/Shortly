@@ -40,9 +40,29 @@ test('createApp exposes URL validation without requiring a database', async () =
   assert.equal(deleteRes.status, 400);
 });
 
+test('GET /url without ids returns empty array without database', async () => {
+  const app = createApp();
+  const server = app.listen(0);
+
+  await new Promise((resolve) => server.once('listening', resolve));
+
+  const port = server.address().port;
+
+  const listRes = await fetch(`http://127.0.0.1:${port}/url`);
+  const data = await listRes.json();
+
+  await new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+  assert.equal(listRes.status, 200);
+  assert.deepEqual(data, []);
+});
+
 test('validates absolute URLs', () => {
   assert.equal(isValidUrl('https://example.com/path'), true);
+  assert.equal(isValidUrl('http://example.com/path'), true);
   assert.equal(isValidUrl('not a URL'), false);
+  assert.equal(isValidUrl('javascript:alert(1)'), false);
+  assert.equal(isValidUrl('data:text/html,<script>'), false);
+  assert.equal(isValidUrl('file:///etc/passwd'), false);
 });
 
 test('creates a short URL in PostgreSQL and returns its public URL', async () => {
@@ -78,6 +98,16 @@ test('returns no links for an empty localStorage ID list without querying Postgr
   };
 
   assert.deepEqual(await listShortUrls(db, []), []);
+});
+
+test('returns no links when ids parameter is missing without querying PostgreSQL', async () => {
+  const db = {
+    async query() {
+      assert.fail('missing ids must not query the database');
+    },
+  };
+
+  assert.deepEqual(await listShortUrls(db, null), []);
 });
 
 test('loads current click counts from the database for saved short IDs', async () => {

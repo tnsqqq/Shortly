@@ -9,6 +9,10 @@ export async function onRequestGet({ request, env }) {
     return jsonResponse({ error: 'Too many short URL IDs' }, 400);
   }
 
+  if (shortIds === null) {
+    return jsonResponse([]);
+  }
+
   return withDatabase(env, async (db) =>
     jsonResponse(await urlService.listShortUrls(db, shortIds))
   );
