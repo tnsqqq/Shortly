@@ -1,15 +1,15 @@
 const express = require('express');
 const { validate } = require('../../middleware/validate');
 const { requireOriginAndContentType } = require('../../middleware/origin');
-const { rateLimit } = require('../../middleware/rateLimit');
+const { authRateLimit } = require('../../middleware/rateLimit');
 const { registerSchema, loginSchema, logoutSchema } = require('./schema');
 const { handleRegister, handleLogin, handleLogout, handleMe } = require('./controller');
 const { requireAuth } = require('../../middleware/auth');
 
 const router = express.Router();
 
-// Auth endpoints are rate limited per IP (in-memory store; Redis replaces this in Phase 4).
-router.use(rateLimit({ windowMs: 15 * 60 * 1000, max: 10 }));
+// Auth endpoints are rate limited per IP via Redis (replaces the in-memory store from Phase 3).
+router.use(authRateLimit);
 
 router.post(
   '/register',

@@ -1,7 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { requireAuth, optionalAuth, COOKIE_NAME } = require('../../src/middleware/auth');
 const { hashPassword, comparePassword } = require('../../src/modules/auth/service');
-const { rateLimit } = require('../../src/middleware/rateLimit');
 const assert = require('node:assert/strict');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'test-secret-0123456789abcdefghijklmn';
@@ -66,26 +65,4 @@ test('hashPassword and comparePassword round-trip', async () => {
   assert.ok(hash.startsWith('$2a$') || hash.startsWith('$2b$'));
   assert.equal(await comparePassword('Secret1234!', hash), true);
   assert.equal(await comparePassword('WrongPassword', hash), false);
-});
-
-test('rateLimit allows requests within max', () => {
-  const mw = rateLimit({ windowMs: 60000, max: 3 });
-  const req = mockReq();
-  const res = mockRes();
-  let nextCalled = 0;
-  for (let i = 0; i < 3; i += 1) {
-    mw(req, res, () => { nextCalled += 1; });
-  }
-  assert.equal(nextCalled, 3);
-});
-
-test('rateLimit throws 429 when exceeding max', () => {
-  const mw = rateLimit({ windowMs: 60000, max: 2 });
-  const req = mockReq();
-  const res = mockRes();
-  let nextCalled = 0;
-  mw(req, res, () => { nextCalled += 1; });
-  mw(req, res, () => { nextCalled += 1; });
-  assert.throws(() => mw(req, res, () => { nextCalled += 1; }), { statusCode: 429 });
-  assert.equal(nextCalled, 2);
 });

@@ -3,7 +3,9 @@ const pinoHttp = require('pino-http');
 const cookieParser = require('cookie-parser');
 const helmet = require('helmet');
 const logger = require('./config/logger');
+const { redis } = require('./config/redis');
 const { errorHandler } = require('./middleware/error');
+const { authRateLimit, apiRateLimit, redirectRateLimit } = require('./middleware/rateLimit');
 const authRoutes = require('./modules/auth/routes');
 const urlRoutes = require('./modules/url/routes');
 const { handleRedirect } = require('./modules/url/controller');
@@ -51,24 +53,35 @@ function createApp() {
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
   app.get('/health', async (_req, res) => {
+    let dbOk = false;
+    let redisOk = false;
     try {
       const { pool } = require('./config/db');
       await pool.query('SELECT 1');
-      return res.json({ status: 'ok' });
+      dbOk = true;
     } catch (err) {
-      logger.error(err, 'Health check failed');
-      return res.status(503).json({ status: 'error' });
+      logger.warn(err, 'Health check: DB unavailable');
     }
+    try {
+      await redis.ping();
+      redisOk = true;
+    } catch (err) {
+      logger.warn(err, 'Health check: Redis unavailable');
+    }
+    if (!dbOk || !redisOk) {
+      return res.status(503).json({ status: 'error', db: dbOk, redis: redisOk });
+    }
+    return res.json({ status: 'ok', db: dbOk, redis: redisOk });
   });
 
   app.get('/', (_req, res) => {
     res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
   });
 
-  app.use('/api/auth', authRoutes);
-  app.use('/api/urls', urlRoutes);
+  app.use('/api/auth', authRateLimit, authRoutes);
+  app.use('/api/urls', apiRateLimit, urlRoutes);
 
-  app.get('/:shortId', handleRedirect);
+  app.get('/:shortId', redirectRateLimit, handleRedirect);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Not found' });

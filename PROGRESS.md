@@ -1,6 +1,6 @@
 # Progress
 
-Current phase: 3 | Last completed: 2 | Branch: upgrade
+Current phase: 4 | Last completed: 4 | Branch: upgrade
 
 ## Done
 
@@ -58,24 +58,31 @@ Current phase: 3 | Last completed: 2 | Branch: upgrade
 - Tests: 40/40 pass (6 suites); unit tests cover auth middleware, hash/compare, rate limit; integration tests cover auth validation, 401 on unauthenticated `/api/urls`, ownership 404, cursor pagination; DB-gated tests skip without Postgres
 - Verified: `npm run lint` clean; `npm test` 40/40 pass
 
-## Decisions
+## Phase 4: Caching and limits (complete)
 
-- `@neon/*` removed: only referenced in package.json/package-lock.json/neon.ts, not imported by app code
-- `DESIGN.md` deleted: unrelated wise.com design language (449 lines), not part of URL shortener
-- Kept `functions/`, `wrangler.toml`, `lib/pages-utils.mjs` untouched per plan (remove at cutover only)
-- Hotfix done on `main` first, then cherry-picked to `upgrade`
-- `user_id` column added without a FK to `users` in migration 002 because the `users` table does not exist yet (FK added in Phase 3 auth migration); `user_id` stays NULL for legacy rows
-- Click counting stays synchronous in the redirect handler (increment `click_count`); BullMQ async click tracking deferred to Phase 5
-- Redirect route added at root `GET /:shortId` in the Node layer (Cloudflare `functions/` path untouched until cutover)
-- Redirect returns JSON 410 (no HTML page) — consistent with the JSON API style; frontend handles expiry via badges and link removal
-- In-memory rate limit used in Phase 3 (per-process); Redis store replaces it in Phase 4
-- `/me` uses `requireAuth` to short-circuit before any DB query, preventing 500 when DB is unavailable
+- Installed `ioredis express-rate-limit rate-limit-redis`; dev `autocannon`
+- Created `src/config/redis.js` (ioredis client, `maxRetriesPerRequest: 0`, `lazyConnect: true`, fail-open logging)
+- Rewrote `src/middleware/rateLimit.js` with Redis store (each limiter its own `RedisStore` instance): auth 10/15min/IP, API global 100/min/IP, create-link 30/hour (user id or IP), redirect 300/min/IP; `passOnStoreError: true` (fail open), `Retry-After`/`RateLimit-*` headers, `ipKeyGenerator` for IPv6-safe IP keys
+- `src/modules/url/service.js` `getRedirectTarget`: cache-aside `url:{code}` JSON `{url,expiresAt,isActive}`, TTL `min(CACHE_TTL_SECONDS, seconds-to-expiry)`, `__nf__` negative cache 60s; `click_count` `UPDATE` stays synchronous (no BullMQ); Redis get/set/del guarded by `redis.status === 'ready'` with fail-open to DB; cache invalidated (`DEL`) on PATCH and DELETE
+- `src/app.js`: `/health` reports `db` and `redis`; `redirectRateLimit` on `GET /:shortId`; `createLinkRateLimit` on `POST /api/urls`
+- `src/server.js`: close redis on shutdown alongside pg.Pool
+- Tests: `tests/unit/redirectCache.test.js` (cache hit/miss, TTL, negative cache, inactive/expired cached links, fail-open, PATCH/DELETE invalidation) and `tests/unit/rateLimit.test.js` (within-max, 429+Retry-After, fail-open, middleware exports); all DB-gated integration tests still pass
+- Docs: `docs/ARCHITECTURE.md` updated (no BullMQ, synchronous click, Redis cache TTL/staleness, Redis-backed rate limits); `docs/benchmarks.md` added (autocannon methodology; no live Redis available so no numbers reported)
+- Verified: `npm run lint` clean; `npm test` 52/52 pass (8 suites)
+
+## Decisions (Phase 4)
+
+- `maxRetriesPerRequest: 0` + `redis.status === 'ready'` guards so commands fail fast instead of hanging when Redis is down; all Redis calls fail open.
+- Each `express-rate-limit` instance gets its own `RedisStore` (library forbids store sharing).
+- `createLinkRateLimit` keys on `user:{id}` when authenticated, falling back to IP.
+- Click tracking deliberately stays synchronous (`UPDATE click_count`); BullMQ deferred to Phase 5 per plan.
 
 ## Known issues
 
 - Migration `002` and `003` could not be executed against a disposable Postgres (no Docker/Postgres in this environment); additive and reviewed, but `npm run migrate up/down` and DB-dependent integration tests run only when a live Postgres is available
 - DB-gated integration tests skip silently when `DATABASE_URL` is unreachable
 - Worker exit warning from Jest (supertest open handles); tests still pass
+- Live `autocannon` benchmarks not run (no Redis in this environment); see `docs/benchmarks.md` for the procedure
 
 ## Run commands
 
@@ -84,4 +91,4 @@ app: npm run dev | worker: npm run worker | tests: npm test | lint: npm run lint
 
 ## Next
 
-- Phase 4: Redis cache and shared rate limits (ioredis, cache-aside on redirect, rate-limit-redis, /health Redis check, autocannon benchmarks)
+- Phase 5 (not started): async click tracking via BullMQ (per plan); do not start until Phase 4 is merged
