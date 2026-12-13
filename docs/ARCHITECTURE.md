@@ -14,7 +14,7 @@
 | Auth | None | JWT cookie, ownership enforced |
 | Cache | None | Redis cache-aside, TTL = min(CACHE_TTL_SECONDS, seconds-to-expiry); negative cache `__nf__` 60s |
 | Rate limits | None | Redis-backed per-IP and per-user limits |
-| Click persistence | Synchronous | Synchronous `UPDATE click_count` (no BullMQ) |
+| Click persistence | Synchronous | BullMQ click job + idempotent worker insert; direct Postgres fallback on enqueue failure |
 
 ## Failure behavior
 

@@ -5,6 +5,8 @@ const logger = require('../../config/logger');
 const { isValidUrl } = require('../../utils/urlCheck');
 const { generateShortId, isValidShortId } = require('../../utils/shortId');
 const { AppError } = require('../../middleware/error');
+const { randomUUID } = require('crypto');
+const { enqueueClick } = require('../../queues/clickQueue');
 const {
   createShortUrl: createShortUrlRepo,
   deleteShortUrl: deleteShortUrlRepo,
@@ -98,10 +100,6 @@ async function deleteCachedRedirectTarget(code) {
   } catch (err) {
     logger.warn(err, 'Redis cache delete failed, continuing without cache');
   }
-}
-
-async function incrementClickCount(shortId) {
-  await pool.query('UPDATE short_urls SET click_count = click_count + 1 WHERE short_id = $1', [shortId]);
 }
 
 function isActiveRow(row) {
@@ -201,8 +199,8 @@ async function listShortUrls(userId, { cursor, limit } = {}) {
   };
 }
 
-async function getUrlAnalytics(shortId, userId) {
-  return getUrlAnalyticsRepo(pool, shortId, userId);
+async function getUrlAnalytics(shortId, userId, range = '7d') {
+  return getUrlAnalyticsRepo(pool, shortId, userId, range);
 }
 
 async function patchShortUrl(shortId, userId, updates) {
@@ -237,7 +235,55 @@ async function deleteShortUrl(shortId, userId) {
   return result;
 }
 
-async function getRedirectTarget(shortId) {
+function referrerDomain(referrer) {
+  if (!referrer) {
+    return null;
+  }
+  try {
+    const url = new URL(referrer);
+    return ['http:', 'https:'].includes(url.protocol) ? url.hostname : null;
+  } catch {
+    return null;
+  }
+}
+
+async function recordClickFallback(payload) {
+  await pool.query(
+    `WITH inserted AS (
+       INSERT INTO click_events (event_id, short_id, clicked_at, referrer_domain, device, browser)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (event_id) DO NOTHING
+       RETURNING short_id
+     )
+     UPDATE short_urls u
+     SET click_count = u.click_count + 1
+     FROM inserted
+     WHERE u.short_id = inserted.short_id`,
+    [payload.eventId, payload.shortId, payload.ts, payload.referrer, payload.device, payload.browser],
+  );
+}
+
+async function queueRedirectClick(shortId, metadata = {}) {
+  const payload = {
+    eventId: randomUUID(),
+    shortId,
+    ts: new Date().toISOString(),
+    referrer: referrerDomain(metadata.referrer),
+    userAgent: metadata.userAgent || null,
+  };
+  try {
+    await enqueueClick(payload);
+  } catch (err) {
+    logger.warn(err, 'Click queue enqueue failed, recording event directly');
+    try {
+      await recordClickFallback(payload);
+    } catch (fallbackErr) {
+      logger.error(fallbackErr, 'Direct click fallback failed');
+    }
+  }
+}
+
+async function getRedirectTarget(shortId, metadata = {}) {
   if (!isValidShortId(shortId)) {
     return null;
   }
@@ -252,7 +298,7 @@ async function getRedirectTarget(shortId) {
     if (!active) {
       return { gone: true };
     }
-    await incrementClickCount(shortId);
+    await queueRedirectClick(shortId, metadata);
     return { redirectUrl: url };
   }
 
@@ -277,7 +323,7 @@ async function getRedirectTarget(shortId) {
       expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null,
       isActive: true,
     }, ttl);
-    await incrementClickCount(shortId);
+    await queueRedirectClick(shortId, metadata);
     return { redirectUrl: row.redirect_url };
   }
 

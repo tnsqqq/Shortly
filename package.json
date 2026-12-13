@@ -15,7 +15,8 @@
     "test": "jest",
     "migrate": "node-pg-migrate up",
     "migrate:down": "node-pg-migrate down",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "worker": "node src/worker.js"
   },
   "jest": {
     "setupFiles": [
@@ -27,6 +28,7 @@
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
+    "bullmq": "^6.7.14",
     "cookie-parser": "^1.4.7",
     "dotenv": "^17.0.1",
     "express": "^5.2.1",
@@ -39,6 +41,7 @@
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
     "rate-limit-redis": "^6.0.2",
+    "ua-parser-js": "^2.0.11",
     "zod": "^4.6.7"
   },
   "devDependencies": {

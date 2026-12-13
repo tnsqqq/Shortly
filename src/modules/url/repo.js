@@ -39,7 +39,7 @@ async function patchShortUrl(pool, shortId, userId, isActive, expiresAt) {
   );
 }
 
-async function getUrlAnalytics(pool, shortId, userId) {
+async function getUrlAnalytics(pool, shortId, userId, range = '7d') {
   const ownershipResult = await pool.query(
     'SELECT 1 FROM short_urls WHERE short_id = $1 AND user_id = $2',
     [shortId, userId],
@@ -57,19 +57,60 @@ async function getUrlAnalytics(pool, shortId, userId) {
     return null;
   }
 
-  const visitsResult = await pool.query(
-    `SELECT visited_at FROM url_visits
-     WHERE short_id = $1
-     ORDER BY visited_at ASC`,
-    [shortId],
-  );
+  const rangeDays = { '7d': 7, '30d': 30, '90d': 90 };
+  const days = rangeDays[range] || 7;
+
+  const [daysResult, referrersResult, devicesResult, last24hResult] = await Promise.all([
+    pool.query(
+      `SELECT DATE(clicked_at) AS day, COUNT(*)::int AS clicks
+       FROM click_events
+       WHERE short_id = $1 AND clicked_at >= NOW() - ($2::int * INTERVAL '1 day')
+       GROUP BY DATE(clicked_at)
+       ORDER BY day ASC`,
+      [shortId, days],
+    ),
+    pool.query(
+      `SELECT COALESCE(referrer_domain, 'Direct') AS referrer, COUNT(*)::int AS clicks
+       FROM click_events
+       WHERE short_id = $1 AND clicked_at >= NOW() - ($2::int * INTERVAL '1 day')
+       GROUP BY COALESCE(referrer_domain, 'Direct')
+       ORDER BY clicks DESC
+       LIMIT 5`,
+      [shortId, days],
+    ),
+    pool.query(
+      `SELECT COALESCE(device, 'Unknown') AS device, COUNT(*)::int AS clicks
+       FROM click_events
+       WHERE short_id = $1 AND clicked_at >= NOW() - ($2::int * INTERVAL '1 day')
+       GROUP BY COALESCE(device, 'Unknown')
+       ORDER BY clicks DESC`,
+      [shortId, days],
+    ),
+    pool.query(
+      `SELECT COUNT(*)::int AS clicks
+       FROM click_events
+       WHERE short_id = $1 AND clicked_at >= NOW() - INTERVAL '24 hours'`,
+      [shortId],
+    ),
+  ]);
 
   return {
     shortId,
+    range,
     totalClicks: Number(url.click_count),
-    analytics: visitsResult.rows.map((visit) => ({
-      timestamp: new Date(visit.visited_at).getTime(),
+    clicksByDay: daysResult.rows.map((row) => ({
+      date: new Date(row.day).toISOString().slice(0, 10),
+      clicks: Number(row.clicks),
     })),
+    topReferrers: referrersResult.rows.map((row) => ({
+      referrer: row.referrer,
+      clicks: Number(row.clicks),
+    })),
+    devices: devicesResult.rows.map((row) => ({
+      device: row.device,
+      clicks: Number(row.clicks),
+    })),
+    last24Hours: Number(last24hResult.rows[0]?.clicks || 0),
   };
 }
 

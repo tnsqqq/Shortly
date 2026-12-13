@@ -34,3 +34,12 @@
 - Trade-off: in-memory rate limit is per-process (not shared across workers); replaced by Redis in Phase 4.
 - Failure mode: JWT verification failure yields 401 without logging the token; DB down on `/me` is prevented by `requireAuth` short-circuiting before any query.
 - How tested: unit + integration suites, 40/40 pass; no live DB so ownership/integration DB tests skip.
+
+## Phase 5: Asynchronous click analytics
+
+- Queue: BullMQ `clicks` queue uses `attempts: 5`, exponential backoff, and retained completed/failed job limits; redirect jobs use `eventId` as `jobId` to prevent duplicates.
+- Redirect fallback: cache/DB resolution stays fast and the request enqueues one click; if enqueue fails, the web process writes the same event ID directly with an idempotent insert and logs the fallback.
+- Worker: separate `npm run worker` process parses referrer domain, device, and browser only; privacy-sensitive IP and location data are not stored.
+- Analytics: owner-gated SQL returns totals, daily clicks, top five referrers, device split, and last 24 hours for `7d`, `30d`, or `90d`.
+- Retention: a daily scheduled worker job deletes raw `click_events` older than 90 days; aggregate tables are not introduced in this phase.
+- Trade-off: Redis outage can fall back to direct Postgres writes, but cached redirects continue to work; queue depth is included in `/health` when Redis is available.

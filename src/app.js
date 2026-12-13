@@ -10,6 +10,7 @@ const authRoutes = require('./modules/auth/routes');
 const urlRoutes = require('./modules/url/routes');
 const { handleRedirect } = require('./modules/url/controller');
 const path = require('path');
+const { getQueueDepth } = require('./queues/clickQueue');
 
 function requestSerializer(req) {
   const headers = { ...req.headers };
@@ -55,6 +56,7 @@ function createApp() {
   app.get('/health', async (_req, res) => {
     let dbOk = false;
     let redisOk = false;
+    let queueDepth = null;
     try {
       const { pool } = require('./config/db');
       await pool.query('SELECT 1');
@@ -68,10 +70,15 @@ function createApp() {
     } catch (err) {
       logger.warn(err, 'Health check: Redis unavailable');
     }
-    if (!dbOk || !redisOk) {
-      return res.status(503).json({ status: 'error', db: dbOk, redis: redisOk });
+    try {
+      queueDepth = await getQueueDepth();
+    } catch (err) {
+      logger.warn(err, 'Health check: Queue unavailable');
     }
-    return res.json({ status: 'ok', db: dbOk, redis: redisOk });
+    if (!dbOk || !redisOk) {
+      return res.status(503).json({ status: 'error', db: dbOk, redis: redisOk, queueDepth });
+    }
+    return res.json({ status: 'ok', db: dbOk, redis: redisOk, queueDepth });
   });
 
   app.get('/', (_req, res) => {

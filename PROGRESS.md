@@ -1,6 +1,6 @@
 # Progress
 
-Current phase: 4 | Last completed: 4 | Branch: upgrade
+Current phase: 5 | Last completed: 5 | Branch: upgrade
 
 ## Done
 
@@ -77,6 +77,17 @@ Current phase: 4 | Last completed: 4 | Branch: upgrade
 - `createLinkRateLimit` keys on `user:{id}` when authenticated, falling back to IP.
 - Click tracking deliberately stays synchronous (`UPDATE click_count`); BullMQ deferred to Phase 5 per plan.
 
+## Phase 5: Asynchronous click analytics (complete)
+
+- Installed `bullmq ua-parser-js`.
+- Added `src/queues/clickQueue.js` with a lazy BullMQ Redis connection, `attempts: 5`, exponential backoff, and job retention limits.
+- Redirects now enqueue unique click events; enqueue failures write the same event ID directly to `click_events` and increment `click_count` with an idempotent SQL insert.
+- Added `src/worker.js` with concurrency 10, UA parsing, 90-day retention, and SIGTERM/SIGINT shutdown.
+- Replaced legacy `url_visits` analytics reads with bounded `click_events` queries for totals, daily clicks, top referrers, devices, and last 24 hours.
+- Added range validation (`7d`, `30d`, `90d`) and a plain frontend analytics panel.
+- `/health` reports queue depth alongside DB and Redis when available.
+- Verified: `npm run lint` clean; `npm test -- --runInBand --forceExit` 55/55 pass (9 suites); live Postgres/Redis integrations remain unavailable.
+
 ## Known issues
 
 - Migration `002` and `003` could not be executed against a disposable Postgres (no Docker/Postgres in this environment); additive and reviewed, but `npm run migrate up/down` and DB-dependent integration tests run only when a live Postgres is available
@@ -91,4 +102,4 @@ app: npm run dev | worker: npm run worker | tests: npm test | lint: npm run lint
 
 ## Next
 
-- Phase 5 (not started): async click tracking via BullMQ (per plan); do not start until Phase 4 is merged
+- Phase 6 (not started): test hardening and CI (per plan); do not start until Phase 5 is merged

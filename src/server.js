@@ -3,6 +3,7 @@ const { createApp } = require('./app');
 const { pool } = require('./config/db');
 const { redis } = require('./config/redis');
 const logger = require('./config/logger');
+const { closeClickQueue } = require('./queues/clickQueue');
 
 const app = createApp();
 const PORT = env.PORT;
@@ -19,6 +20,7 @@ function shutdown(signal) {
       logger.info('pg.Pool closed');
       await redis.quit();
       logger.info('Redis client closed');
+      await closeClickQueue();
       process.exit(0);
     } catch (err) {
       logger.error(err, 'Error closing connections');

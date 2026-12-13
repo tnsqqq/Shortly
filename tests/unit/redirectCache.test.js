@@ -14,8 +14,13 @@ jest.mock('../../src/config/db', () => ({
   pool: { query: jest.fn() },
 }));
 
+jest.mock('../../src/queues/clickQueue', () => ({
+  enqueueClick: jest.fn().mockResolvedValue(undefined),
+}));
+
 const { redis } = require('../../src/config/redis');
 const { pool } = require('../../src/config/db');
+const { enqueueClick } = require('../../src/queues/clickQueue');
 const service = require('../../src/modules/url/service');
 
 beforeEach(() => {
@@ -40,11 +45,14 @@ test('cache hit returns redirect URL with zero DB SELECTs', async () => {
 
   expect(result).toEqual({ redirectUrl: 'https://example.com/page' });
   expect(redis.get).toHaveBeenCalledTimes(1);
-  expect(pool.query).toHaveBeenCalledTimes(1);
-  expect(pool.query.mock.calls[0][0]).toContain('UPDATE short_urls SET click_count');
+  expect(pool.query).toHaveBeenCalledTimes(0);
+  expect(enqueueClick).toHaveBeenCalledWith(expect.objectContaining({
+    eventId: expect.any(String),
+    shortId: 'abc123',
+  }));
 });
 
-test('cache miss queries DB, populates cache, and increments clicks synchronously', async () => {
+test('cache miss queries DB, populates cache, and queues the click', async () => {
   redis.get.mockResolvedValue(null);
   const expiresAt = new Date(Date.now() + 86400000).toISOString();
   pool.query.mockResolvedValueOnce({ rows: [activeRow({ expires_at: new Date(expiresAt) })] });
@@ -52,9 +60,8 @@ test('cache miss queries DB, populates cache, and increments clicks synchronousl
   const result = await service.getRedirectTarget('abc123');
 
   expect(result).toEqual({ redirectUrl: 'https://example.com/page' });
-  expect(pool.query).toHaveBeenCalledTimes(2);
+  expect(pool.query).toHaveBeenCalledTimes(1);
   expect(pool.query.mock.calls[0][0]).toContain('SELECT short_id, redirect_url, expires_at, is_active');
-  expect(pool.query.mock.calls[1][0]).toContain('UPDATE short_urls SET click_count');
   expect(redis.set).toHaveBeenCalled();
   const setArgs = redis.set.mock.calls[0];
   expect(setArgs[0]).toBe('url:abc123');
@@ -118,7 +125,22 @@ test('redis get failure falls back to the DB (fail open)', async () => {
   const result = await service.getRedirectTarget('abc123');
 
   expect(result).toEqual({ redirectUrl: 'https://example.com/page' });
-  expect(pool.query).toHaveBeenCalledTimes(2);
+  expect(pool.query).toHaveBeenCalledTimes(1);
+});
+
+test('queue failure writes the event directly with an idempotent event ID', async () => {
+  redis.get.mockResolvedValue(
+    JSON.stringify({ id: 'abc123', url: 'https://example.com/page', expiresAt: null, isActive: true }),
+  );
+  enqueueClick.mockRejectedValueOnce(new Error('Redis unavailable'));
+  pool.query.mockResolvedValueOnce({ rows: [{ short_id: 'abc123' }] });
+
+  await service.getRedirectTarget('abc123');
+
+  expect(pool.query).toHaveBeenCalledWith(
+    expect.stringContaining('ON CONFLICT (event_id) DO NOTHING'),
+    expect.arrayContaining(['abc123']),
+  );
 });
 
 test('PATCH invalidates the cache entry', async () => {

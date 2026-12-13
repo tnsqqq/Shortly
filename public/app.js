@@ -251,6 +251,7 @@ async function loadUrls({ showLoading = false } = {}) {
                 ${item.expiresAt ? `<span style="color:#b00020">${new Date(item.expiresAt) < new Date() ? ' [expired]' : ` [expires ${new Date(item.expiresAt).toLocaleDateString()}]`}</span>` : ''}
               </div>
               <div class="url-item-actions">
+                <button class="analytics-button" type="button" data-short-id="${item.shortId}" aria-label="View analytics">Analytics</button>
                 <button class="delete-button" type="button" data-short-id="${item.shortId}" aria-label="Delete short link">Delete</button>
               </div>
             </div>
@@ -276,7 +277,42 @@ async function loadUrls({ showLoading = false } = {}) {
   }
 }
 
+async function showAnalytics(shortId) {
+  const range = window.prompt('Analytics range: 7d, 30d, or 90d', '7d');
+  if (!['7d', '30d', '90d'].includes(range)) {
+    return;
+  }
+  const { ok, data } = await fetchJson(`/api/urls/${encodeURIComponent(shortId)}/analytics?range=${range}`);
+  if (!ok) {
+    setMessage(message, data.error || 'Unable to load analytics', 'error');
+    return;
+  }
+  const maxClicks = Math.max(1, ...data.clicksByDay.map((row) => row.clicks));
+  const bars = data.clicksByDay.map((row) => {
+    const height = Math.max(2, Math.round((row.clicks / maxClicks) * 80));
+    return `<div title="${row.date}: ${row.clicks}"><div style="height:${height}px;background:currentColor;width:18px"></div><small>${row.date.slice(5)}</small></div>`;
+  }).join('');
+  const panel = document.createElement('div');
+  panel.className = 'url-item';
+  panel.innerHTML = `
+    <div class="url-meta">
+      <strong>Analytics: ${shortId}</strong>
+      <span>Total: ${data.totalClicks} | Last 24h: ${data.last24Hours}</span>
+      <div style="display:flex;align-items:end;gap:6px;height:100px">${bars || '<span>No clicks in range</span>'}</div>
+      <span>Top referrers: ${data.topReferrers.map((row) => `${row.referrer} (${row.clicks})`).join(', ') || 'None'}</span>
+      <span>Devices: ${data.devices.map((row) => `${row.device} (${row.clicks})`).join(', ') || 'None'}</span>
+    </div>
+  `;
+  urlList.prepend(panel);
+}
+
 urlList.addEventListener('click', async (event) => {
+  const analyticsButton = event.target.closest('.analytics-button');
+  if (analyticsButton) {
+    await showAnalytics(analyticsButton.dataset.shortId);
+    return;
+  }
+
   const deleteButton = event.target.closest('.delete-button');
   if (!deleteButton) {
     return;

@@ -46,7 +46,7 @@ async function handleDeleteUrl(req, res) {
 }
 
 async function handleGetAnalytics(req, res) {
-  const result = await getUrlAnalytics(req.params.code, req.user.id);
+  const result = await getUrlAnalytics(req.params.code, req.user.id, req.query.range);
   if (!result) {
     throw new AppError(404, 'Short URL not found');
   }
@@ -54,7 +54,10 @@ async function handleGetAnalytics(req, res) {
 }
 
 async function handleRedirect(req, res) {
-  const result = await getRedirectTarget(req.params.shortId);
+  const result = await getRedirectTarget(req.params.shortId, {
+    referrer: req.get('referer'),
+    userAgent: req.get('user-agent'),
+  });
   if (!result) {
     res.status(404).json({ error: 'Short URL not found' });
     return;

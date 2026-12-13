@@ -25,12 +25,15 @@ const zListQuery = z.object({
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
+const zAnalyticsQuery = z.object({
+  range: z.enum(['7d', '30d', '90d']).default('7d'),
+});
 
 router.get('/', validate({ query: zListQuery }), handleListUrls);
 router.post('/', createLinkRateLimit, handleGenerateNewShortURL);
 router.patch('/:code', validate({ params: zCodeParams }), handlePatchUrl);
 router.delete('/:code', validate({ params: zCodeParams }), handleDeleteUrl);
-router.get('/:code/analytics', validate({ params: zCodeParams }), handleGetAnalytics);
+router.get('/:code/analytics', validate({ params: zCodeParams, query: zAnalyticsQuery }), handleGetAnalytics);
 
 module.exports = router;
 
