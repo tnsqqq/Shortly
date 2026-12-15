@@ -6,7 +6,7 @@ function createStore() {
   return new RedisStore({
     sendCommand: ({ command }) => {
       if (redis.status !== 'ready') {
-        throw new Error('Redis not ready');
+        return Promise.reject(new Error('Redis not ready'));
       }
       return redis.call(command[0], ...command.slice(1));
     },

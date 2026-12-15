@@ -43,3 +43,12 @@
 - Analytics: owner-gated SQL returns totals, daily clicks, top five referrers, device split, and last 24 hours for `7d`, `30d`, or `90d`.
 - Retention: a daily scheduled worker job deletes raw `click_events` older than 90 days; aggregate tables are not introduced in this phase.
 - Trade-off: Redis outage can fall back to direct Postgres writes, but cached redirects continue to work; queue depth is included in `/health` when Redis is available.
+
+## Phase 6: Test hardening and CI
+
+- Disposable setup: added Postgres connectivity/reset helpers and Redis cache integration coverage for CI-style real services.
+- Validation bug: Zod v4 request validation now reads `schema.shape[part]` and uses `issues`; auth and URL validation return 400 instead of reaching handlers or DB.
+- Redis fail-open: Redis-store initialization now rejects asynchronously and `passOnStoreError` allows requests instead of surfacing a 500.
+- Ownership bug: fixed PATCH SQL so `isActive` uses `$2` and ownership uses `$4`; test asserts the parameter positions.
+- Origin enforcement: mutating URL routes require JSON content and a same-host Origin header.
+- CI: GitHub Actions runs Node 22 with Postgres 16/Redis 7, migrations, lint, and Jest coverage; local suite reported 58/58 pass and 62.02% statement coverage.

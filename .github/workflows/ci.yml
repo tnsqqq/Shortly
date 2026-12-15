@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [upgrade]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: urlshortner
+          POSTGRES_PASSWORD: urlshortner
+          POSTGRES_DB: urlshortner
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U urlshortner -d urlshortner"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://urlshortner:urlshortner@localhost:5432/urlshortner
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: ci-test-secret-0123456789abcdefghijklmn
+      CACHE_TTL_SECONDS: 3600
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run migrate up
+      - run: npm run lint
+      - run: npm run test:coverage -- --runInBand

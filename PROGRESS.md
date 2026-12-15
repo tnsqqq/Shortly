@@ -1,6 +1,6 @@
 # Progress
 
-Current phase: 5 | Last completed: 5 | Branch: upgrade
+Current phase: 6 | Last completed: 6 | Branch: upgrade
 
 ## Done
 
@@ -88,6 +88,19 @@ Current phase: 5 | Last completed: 5 | Branch: upgrade
 - `/health` reports queue depth alongside DB and Redis when available.
 - Verified: `npm run lint` clean; `npm test -- --runInBand --forceExit` 55/55 pass (9 suites); live Postgres/Redis integrations remain unavailable.
 
+## Phase 6: Test hardening and CI (complete)
+
+- Added `tests/helpers/db.js` for disposable-Postgres connectivity and reset checks.
+- Hardened existing integration tests with a DB reset helper and Redis cache outage coverage.
+- Fixed Zod v4 request validation in `src/middleware/validate.js`; body and auth validation now reaches Zod schemas correctly.
+- Fixed Redis fail-open initialization in `src/middleware/rateLimit.js`; Redis outage no longer turns Redis-store initialization into a 500.
+- Fixed `PATCH /api/urls/:code` ownership parameter placement in `src/modules/url/repo.js` (`user_id = $4`).
+- Added mutating-route Origin/Content-Type enforcement and added a matching unit assertion.
+- Added `.github/workflows/ci.yml` with Node 22, Postgres 16, Redis 7, `npm ci`, migrations, lint, and coverage.
+- Added `npm run test:coverage`.
+- Verified: `npm run lint` clean; `npm run test:coverage -- --runInBand --forceExit` 58/58 pass (10 suites); coverage 62.02% statements, 39.91% branches, 48.10% functions, 62.06% lines.
+- Docker CLI unavailable locally, so local disposable-service startup and live migration execution could not be run here.
+
 ## Known issues
 
 - Migration `002` and `003` could not be executed against a disposable Postgres (no Docker/Postgres in this environment); additive and reviewed, but `npm run migrate up/down` and DB-dependent integration tests run only when a live Postgres is available
@@ -102,4 +115,4 @@ app: npm run dev | worker: npm run worker | tests: npm test | lint: npm run lint
 
 ## Next
 
-- Phase 6 (not started): test hardening and CI (per plan); do not start until Phase 5 is merged
+- Phase 7 (not started): Docker, staging, cutover, docs (per plan); do not start until Phase 6 is merged

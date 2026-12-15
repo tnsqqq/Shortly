@@ -6,7 +6,7 @@ function validate(schema) {
     const parts = {};
 
     for (const part of ['body', 'params', 'query']) {
-      const partSchema = schema[part];
+      const partSchema = schema.shape ? schema.shape[part] : schema[part];
       if (!partSchema) {
         continue;
       }
@@ -15,9 +15,10 @@ function validate(schema) {
         parts[part] = partSchema.parse(req[part]);
       } catch (err) {
         if (err instanceof z.ZodError) {
+          const issues = err.issues || err.errors || [];
           throw new AppError(
             400,
-            err.errors.map((e) => `${e.path.join('.')}: ${e.message}`).join(', '),
+            issues.map((e) => `${e.path.join('.')}: ${e.message}`).join(', '),
           );
         }
         throw err;

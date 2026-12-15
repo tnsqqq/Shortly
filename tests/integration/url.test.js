@@ -2,6 +2,7 @@ const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { Pool } = require('pg');
 const assert = require('node:assert/strict');
+const { resetDatabase, canConnect } = require('../helpers/db');
 
 // These tests need a live Postgres with migrations 002 and 003 applied. They are
 // guarded so the suite still passes in environments without a disposable database.
@@ -13,11 +14,9 @@ const createdShortIds = [];
 beforeAll(async () => {
   app = createApp();
   pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  try {
-    await pool.query('SELECT 1');
-    dbAvailable = true;
-  } catch {
-    // No disposable Postgres available in this environment.
+  dbAvailable = await canConnect(process.env.DATABASE_URL);
+  if (dbAvailable) {
+    await resetDatabase(process.env.DATABASE_URL);
   }
 });
 
@@ -36,6 +35,12 @@ function requiresDb() {
   if (!dbAvailable) {
     return false;
   }
+
+  function mutating(req) {
+    return req
+      .set('Content-Type', 'application/json')
+      .set('Origin', 'http://127.0.0.1');
+  }
   return true;
 }
 
@@ -44,15 +49,15 @@ function requiresDb() {
 async function authenticatedAgent() {
   const agent = request.agent(app);
   const email = `user-${Date.now()}@example.com`;
-  await agent.post('/api/auth/register').send({ email, password: 'Secret1234!' });
-  await agent.post('/api/auth/login').send({ email, password: 'Secret1234!' });
+  await mutating(agent.post('/api/auth/register')).send({ email, password: 'Secret1234!' });
+  await mutating(agent.post('/api/auth/login')).send({ email, password: 'Secret1234!' });
   return agent;
 }
 
 test('POST /api/urls creates a short link', async () => {
   if (!requiresDb()) return;
   const agent = await authenticatedAgent();
-  const res = await agent.post('/api/urls').send({ url: 'https://example.com/page' });
+  const res = await mutating(agent.post('/api/urls')).send({ url: 'https://example.com/page' });
   assert.equal(res.status, 201);
   assert.equal(res.body.redirectURL, 'https://example.com/page');
   assert.ok(res.body.shortId);
@@ -66,8 +71,9 @@ test('POST /api/urls with a custom alias creates and returns it', async () => {
   if (!requiresDb()) return;
   const agent = await authenticatedAgent();
   const alias = `alias-${Date.now()}`;
-  const res = await agent
-    .post('/api/urls')
+  const res = await mutating(
+    agent.post('/api/urls'),
+  )
     .send({ url: 'https://example.com/page', alias, expiresAt: new Date(Date.now() + 86400000).toISOString() });
   assert.equal(res.status, 201);
   assert.equal(res.body.shortId, alias);
@@ -81,7 +87,7 @@ test('parallel creates with the same alias yield exactly one success and the res
   const agent = await authenticatedAgent();
   const alias = `race-${Date.now()}`;
   const results = await Promise.all(
-    Array.from({ length: 10 }, () => agent.post('/api/urls').send({ url: 'https://example.com', alias }))
+    Array.from({ length: 10 }, () => mutating(agent.post('/api/urls')).send({ url: 'https://example.com', alias }))
   );
   const successes = results.filter((r) => r.status === 201);
   const conflicts = results.filter((r) => r.status === 409);
@@ -95,14 +101,14 @@ test('parallel creates with the same alias yield exactly one success and the res
 test('reserved alias is rejected with 400', async () => {
   if (!requiresDb()) return;
   const agent = await authenticatedAgent();
-  const res = await agent.post('/api/urls').send({ url: 'https://example.com', alias: 'api' });
+  const res = await mutating(agent.post('/api/urls')).send({ url: 'https://example.com', alias: 'api' });
   assert.equal(res.status, 400);
 });
 
 test('alias shorter than 3 characters is rejected with 400', async () => {
   if (!requiresDb()) return;
   const agent = await authenticatedAgent();
-  const res = await agent.post('/api/urls').send({ url: 'https://example.com', alias: 'ab' });
+  const res = await mutating(agent.post('/api/urls')).send({ url: 'https://example.com', alias: 'ab' });
   assert.equal(res.status, 400);
 });
 
@@ -118,7 +124,7 @@ test('GET /api/urls paginates with cursor and limit', async () => {
   if (!requiresDb()) return;
   const agent = await authenticatedAgent();
   for (let i = 0; i < 5; i += 1) {
-    const res = await agent.post('/api/urls').send({ url: `https://example.com/${i}` });
+    const res = await mutating(agent.post('/api/urls')).send({ url: `https://example.com/${i}` });
     createdShortIds.push(res.body.shortId);
   }
   const first = await agent.get('/api/urls?limit=2');
@@ -134,12 +140,12 @@ test('GET /api/urls paginates with cursor and limit', async () => {
 test('GET /api/urls returns only the callers links (ownership)', async () => {
   if (!requiresDb()) return;
   const agentA = await authenticatedAgent();
-  const resA = await agentA.post('/api/urls').send({ url: 'https://example.com/a' });
+  const resA = await mutating(agentA.post('/api/urls')).send({ url: 'https://example.com/a' });
   const shortIdA = resA.body.shortId;
   createdShortIds.push(shortIdA);
 
   const agentB = await authenticatedAgent();
-  const resB = await agentB.post('/api/urls').send({ url: 'https://example.com/b' });
+  const resB = await mutating(agentB.post('/api/urls')).send({ url: 'https://example.com/b' });
   const shortIdB = resB.body.shortId;
   createdShortIds.push(shortIdB);
 
@@ -159,12 +165,12 @@ test('GET /api/urls returns only the callers links (ownership)', async () => {
 test('PATCH /api/urls/:code disables a link and redirect returns 410', async () => {
   if (!requiresDb()) return;
   const agent = await authenticatedAgent();
-  const create = await agent.post('/api/urls').send({ url: 'https://example.com/page' });
+  const create = await mutating(agent.post('/api/urls')).send({ url: 'https://example.com/page' });
   assert.equal(create.status, 201);
   const shortId = create.body.shortId;
   createdShortIds.push(shortId);
 
-  const patch = await agent.patch(`/api/urls/${shortId}`).send({ isActive: false });
+  const patch = await mutating(agent.patch(`/api/urls/${shortId}`)).send({ isActive: false });
   assert.equal(patch.status, 200);
   assert.equal(patch.body.isActive, false);
 
@@ -176,13 +182,13 @@ test('PATCH /api/urls/:code disables a link and redirect returns 410', async () 
 test('PATCH /api/urls/:code re-enables a link and redirect returns 302', async () => {
   if (!requiresDb()) return;
   const agent = await authenticatedAgent();
-  const create = await agent.post('/api/urls').send({ url: 'https://example.com/page' });
+  const create = await mutating(agent.post('/api/urls')).send({ url: 'https://example.com/page' });
   assert.equal(create.status, 201);
   const shortId = create.body.shortId;
   createdShortIds.push(shortId);
 
-  await agent.patch(`/api/urls/${shortId}`).send({ isActive: false });
-  const patch = await agent.patch(`/api/urls/${shortId}`).send({ isActive: true });
+  await mutating(agent.patch(`/api/urls/${shortId}`)).send({ isActive: false });
+  const patch = await mutating(agent.patch(`/api/urls/${shortId}`)).send({ isActive: true });
   assert.equal(patch.status, 200);
   assert.equal(patch.body.isActive, true);
 
@@ -195,13 +201,14 @@ test('PATCH /api/urls/:code re-enables a link and redirect returns 302', async (
 test('expiring a link via PATCH makes the redirect return 410', async () => {
   if (!requiresDb()) return;
   const agent = await authenticatedAgent();
-  const create = await agent.post('/api/urls').send({ url: 'https://example.com/page' });
+  const create = await mutating(agent.post('/api/urls')).send({ url: 'https://example.com/page' });
   assert.equal(create.status, 201);
   const shortId = create.body.shortId;
   createdShortIds.push(shortId);
 
-  const patch = await agent
-    .patch(`/api/urls/${shortId}`)
+  const patch = await mutating(
+    agent.patch(`/api/urls/${shortId}`),
+  )
     .send({ expiresAt: new Date(Date.now() - 60000).toISOString() });
   assert.equal(patch.status, 200);
 
@@ -218,26 +225,26 @@ test('unknown short id returns 404 on redirect', async () => {
 test('user cannot patch or delete another users link (404)', async () => {
   if (!requiresDb()) return;
   const agentA = await authenticatedAgent();
-  const create = await agentA.post('/api/urls').send({ url: 'https://example.com/owned' });
+  const create = await mutating(agentA.post('/api/urls')).send({ url: 'https://example.com/owned' });
   const shortId = create.body.shortId;
   createdShortIds.push(shortId);
 
   const agentB = await authenticatedAgent();
-  const patch = await agentB.patch(`/api/urls/${shortId}`).send({ isActive: false });
+  const patch = await mutating(agentB.patch(`/api/urls/${shortId}`)).send({ isActive: false });
   assert.equal(patch.status, 404);
 
-  const del = await agentB.delete(`/api/urls/${shortId}`);
+  const del = await mutating(agentB.delete(`/api/urls/${shortId}`));
   assert.equal(del.status, 404);
 });
 
 test('DELETE /api/urls/:code removes the link', async () => {
   if (!requiresDb()) return;
   const agent = await authenticatedAgent();
-  const create = await agent.post('/api/urls').send({ url: 'https://example.com/page' });
+  const create = await mutating(agent.post('/api/urls')).send({ url: 'https://example.com/page' });
   assert.equal(create.status, 201);
   const shortId = create.body.shortId;
 
-  const del = await agent.delete(`/api/urls/${shortId}`);
+  const del = await mutating(agent.delete(`/api/urls/${shortId}`));
   assert.equal(del.status, 200);
   assert.equal(del.body.deleted, true);
 

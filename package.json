@@ -13,6 +13,7 @@
     "pages:dev": "wrangler pages dev public",
     "deploy": "wrangler pages deploy public",
     "test": "jest",
+    "test:coverage": "jest --coverage",
     "migrate": "node-pg-migrate up",
     "migrate:down": "node-pg-migrate down",
     "lint": "eslint src",

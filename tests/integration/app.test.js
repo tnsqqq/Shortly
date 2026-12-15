@@ -34,7 +34,8 @@ test('POST /api/auth/register rejects missing fields', async () => {
   const res = await request(app)
     .post('/api/auth/register')
     .send({})
-    .set('Content-Type', 'application/json');
+    .set('Content-Type', 'application/json')
+    .set('Origin', 'http://127.0.0.1');
   assert.equal(res.status, 400);
 });
 
@@ -43,7 +44,8 @@ test('POST /api/auth/register rejects short password', async () => {
   const res = await request(app)
     .post('/api/auth/register')
     .send({ email: 'a@b.com', password: 'short' })
-    .set('Content-Type', 'application/json');
+    .set('Content-Type', 'application/json')
+    .set('Origin', 'http://127.0.0.1');
   assert.equal(res.status, 400);
 });
 

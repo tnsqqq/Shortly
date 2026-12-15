@@ -159,3 +159,12 @@ test('DELETE invalidates the cache entry', async () => {
   expect(result).toBe('abc123');
   expect(redis.del).toHaveBeenCalledWith('url:abc123');
 });
+
+test('PATCH ownership uses the user ID as SQL parameter 4', async () => {
+  pool.query.mockResolvedValueOnce({ rows: [{ short_id: 'abc123', is_active: false, expires_at: null }] });
+
+  await service.patchShortUrl('abc123', 'user-uuid', { isActive: false });
+
+  expect(pool.query.mock.calls[0][1]).toEqual(['abc123', false, null, 'user-uuid']);
+  expect(pool.query.mock.calls[0][0]).toContain('AND user_id = $4');
+});

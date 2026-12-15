@@ -33,7 +33,7 @@ async function patchShortUrl(pool, shortId, userId, isActive, expiresAt) {
      SET is_active = COALESCE($2, is_active),
          expires_at = COALESCE($3, expires_at)
      WHERE short_id = $1
-       AND user_id = $2
+        AND user_id = $4
      RETURNING short_id, is_active, expires_at`,
     [shortId, isActive, expiresAt, userId],
   );

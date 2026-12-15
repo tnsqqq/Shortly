@@ -3,6 +3,7 @@ const z = require('zod');
 const { requireAuth } = require('../../middleware/auth');
 const { validate } = require('../../middleware/validate');
 const { createLinkRateLimit } = require('../../middleware/rateLimit');
+const { requireOriginAndContentType } = require('../../middleware/origin');
 const {
   handleGenerateNewShortURL,
   handleDeleteUrl,
@@ -30,9 +31,9 @@ const zAnalyticsQuery = z.object({
 });
 
 router.get('/', validate({ query: zListQuery }), handleListUrls);
-router.post('/', createLinkRateLimit, handleGenerateNewShortURL);
-router.patch('/:code', validate({ params: zCodeParams }), handlePatchUrl);
-router.delete('/:code', validate({ params: zCodeParams }), handleDeleteUrl);
+router.post('/', createLinkRateLimit, requireOriginAndContentType, handleGenerateNewShortURL);
+router.patch('/:code', requireOriginAndContentType, validate({ params: zCodeParams }), handlePatchUrl);
+router.delete('/:code', requireOriginAndContentType, validate({ params: zCodeParams }), handleDeleteUrl);
 router.get('/:code/analytics', validate({ params: zCodeParams, query: zAnalyticsQuery }), handleGetAnalytics);
 
 module.exports = router;
