@@ -27,7 +27,7 @@ autocannon --maxConnection 50 http://localhost:8001/:shortId
 
 ## Notes
 
-- Click tracking remains synchronous (`UPDATE short_urls SET click_count`); no BullMQ.
+- Click tracking is asynchronous: redirects enqueue BullMQ jobs; a failed enqueue uses an idempotent direct Postgres fallback.
 - Cache TTL is `min(CACHE_TTL_SECONDS, seconds-to-expiry)` (default 3600s); negative cache `__nf__` lasts 60s.
 - Staleness after PATCH/DELETE is bounded by the cache invalidation (`DEL url:{code}`) on the same request.
 

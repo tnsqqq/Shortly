@@ -1,0 +1,7 @@
+- Upgraded a Node 22/Express 5 URL shortener onto PostgreSQL, Redis, JWT auth, BullMQ, and a separate worker.
+- Added aliases, expiry, disable/delete operations, ownership checks, cursor pagination, and 302 redirects.
+- Added Redis cache-aside and shared rate limiting with fail-open behavior.
+- Added idempotent click jobs, 90-day retention, and bounded owner-only analytics.
+- Added Jest/Supertest coverage, disposable DB/reset helpers, and GitHub Actions with Postgres 16 and Redis 7.
+- Added Docker Compose, a non-root Alpine image, and Render web/worker/Redis configuration.
+- Measured live benchmark and staging smoke numbers will be added only after those environments are run.

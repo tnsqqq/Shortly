@@ -1,6 +1,6 @@
 # Progress
 
-Current phase: 6 | Last completed: 6 | Branch: upgrade
+Current phase: 7 | Last completed: 6 | Branch: upgrade
 
 ## Done
 
@@ -115,4 +115,4 @@ app: npm run dev | worker: npm run worker | tests: npm test | lint: npm run lint
 
 ## Next
 
-- Phase 7 (not started): Docker, staging, cutover, docs (per plan); do not start until Phase 6 is merged
+- Phase 7 (deployment prep complete; staging/cutover blocked): Docker, staging, cutover, docs; no production action performed

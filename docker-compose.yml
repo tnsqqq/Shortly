@@ -1,4 +1,38 @@
 services:
+  web:
+    build: .
+    command: ["sh", "-c", "npm run migrate up && node src/server.js"]
+    ports:
+      - "8001:8001"
+    environment:
+      NODE_ENV: development
+      PORT: 8001
+      DATABASE_URL: postgresql://urlshortner:urlshortner@postgres:5432/urlshortner
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: local-development-secret-0123456789
+      CACHE_TTL_SECONDS: 3600
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build: .
+    command: ["node", "src/worker.js"]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://urlshortner:urlshortner@postgres:5432/urlshortner
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: local-development-secret-0123456789
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
   postgres:
     image: postgres:16
     environment:

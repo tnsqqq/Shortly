@@ -17,7 +17,9 @@
     "migrate": "node-pg-migrate up",
     "migrate:down": "node-pg-migrate down",
     "lint": "eslint src",
-    "worker": "node src/worker.js"
+    "worker": "node src/worker.js",
+    "smoke": "node scripts/smoke.js",
+    "backfill-clicks": "node scripts/backfill-click-events.js"
   },
   "jest": {
     "setupFiles": [

@@ -52,3 +52,12 @@
 - Ownership bug: fixed PATCH SQL so `isActive` uses `$2` and ownership uses `$4`; test asserts the parameter positions.
 - Origin enforcement: mutating URL routes require JSON content and a same-host Origin header.
 - CI: GitHub Actions runs Node 22 with Postgres 16/Redis 7, migrations, lint, and Jest coverage; local suite reported 58/58 pass and 62.02% statement coverage.
+
+## Phase 7: Docker, staging, cutover, docs
+
+- Docker: multi-stage Node 22 Alpine image runs as a non-root user; Compose starts web, worker, Postgres, and Redis, with web migrations before startup.
+- Render: configuration defines web, worker, Redis noeviction, Postgres, health check, pre-deploy migration, and dashboard-only secrets.
+- Backfill: deterministic UUID ids from legacy `url_visits` are idempotently inserted into `click_events`, then `click_count` is reconciled and before/after counts are printed.
+- Smoke: staging script checks health, auth, create, redirect, analytics, expiry, delete, and auth rate limiting.
+- Docs: README, architecture, API, setup, cutover, rollback, benchmark, and resume notes were added or updated.
+- Boundary: Docker CLI and live Render/Neon credentials were unavailable, so staging, production migration/deployment, live benchmark capture, Cloudflare removal, and merge were not performed.

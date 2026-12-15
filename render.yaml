@@ -1,0 +1,58 @@
+services:
+  - type: web
+    name: urlshortner-web
+    runtime: node
+    plan: starter
+    buildCommand: npm ci
+    preDeployCommand: npm run migrate up
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: urlshortner-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: urlshortner-redis
+          property: connectionString
+      - key: JWT_SECRET
+        sync: false
+      - key: CACHE_TTL_SECONDS
+        value: 3600
+      - key: PORT
+        value: 8001
+
+  - type: worker
+    name: urlshortner-worker
+    runtime: node
+    plan: starter
+    buildCommand: npm ci
+    startCommand: npm run worker
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: urlshortner-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: urlshortner-redis
+          property: connectionString
+      - key: JWT_SECRET
+        sync: false
+
+  - type: keyvalue
+    name: urlshortner-redis
+    plan: starter
+    ipAllowList: []
+    maxmemoryPolicy: noeviction
+
+databases:
+  - name: urlshortner-db
+    plan: basic-1gb
