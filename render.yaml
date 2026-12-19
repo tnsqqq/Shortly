@@ -2,7 +2,7 @@ services:
   - type: web
     name: urlshortner-web
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: npm ci
     preDeployCommand: npm run migrate:unpooled
     startCommand: npm start
@@ -26,7 +26,7 @@ services:
   - type: worker
     name: urlshortner-worker
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: npm ci
     startCommand: npm run worker
     envVars:
