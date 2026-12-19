@@ -101,14 +101,22 @@ Current phase: 7 | Last completed: 6 | Branch: upgrade
 - Verified: `npm run lint` clean; `npm run test:coverage -- --runInBand --forceExit` 58/58 pass (10 suites); coverage 62.02% statements, 39.91% branches, 48.10% functions, 62.06% lines.
 - Docker CLI unavailable locally, so local disposable-service startup and live migration execution could not be run here.
 
-## Known issues
+## Phase 7: Staging integration (verified; deployment pending)
 
 - Neon staging branch `staging` was created from `production` with a seven-day expiry; migrations `001`-`003` were applied using the direct/unpooled URL. Production was not modified.
-- DB-gated integration tests skip silently when `DATABASE_URL` is unreachable
-- Worker exit warning from Jest (supertest open handles); tests still pass
-- Upstash MCP config and skills were installed, but the current agent needs a reload and OAuth consent before creating a Redis database; no Redis URL is configured yet.
-- Staging `/health` confirmed Postgres and reported Redis unavailable; `npm run smoke` stopped on the expected HTTP 503. Complete staging verification and deployment remain pending.
-- Live `autocannon` benchmarks not run; see `docs/benchmarks.md` for the procedure
+- Connected the app to Neon Postgres and the existing Upstash Redis database `Shortly` (Mumbai, `ap-south-1`); the worker uses the same Redis TCP URL for BullMQ.
+- Updated Render configuration to consume externally supplied Neon and Upstash secrets; no Render or Cloudflare deployment has been performed.
+- Fixed Express 5 validation to avoid assigning to its getter-only `req.query`; list and analytics handlers now use parsed values from `req.validated`.
+- Corrected the Redis rate-limit command adapter and smoke-test redirect/expiry handling. Updated the DB-gated expiry test to use a future timestamp, matching the API contract.
+- Verified: `npm run lint` passed; `npm test -- --runInBand --forceExit` passed (11 suites, 60 tests); `npm run build` compiled the Worker; `npm run smoke` passed with health 200 (Postgres/Redis healthy, queue depth 0), registration 201, login 200, create 201, redirect 302, analytics 200, expiry 410, rate limit 429, and delete 200.
+- Smoke tests created staging test users; the successful run deleted its test URL. Earlier partial smoke-test records remain only on the expiring staging branch.
+
+## Known issues
+
+- Render service secrets/configuration and Cloudflare DNS/domain access remain unconfigured; staging is not deployed. Production remains untouched.
+- DB-gated integration tests require a reachable test database; they skip when unavailable.
+- Worker exit warning from Jest (supertest open handles); tests still pass.
+- Live `autocannon` benchmarks not run; see `docs/benchmarks.md` for the procedure.
 
 ## Run commands
 
@@ -117,4 +125,4 @@ app: npm run dev | worker: npm run worker | tests: npm test | lint: npm run lint
 
 ## Next
 
-- Finish Phase 7 staging: reload the agent and authorize Upstash, create Redis, set Render secrets, complete smoke test and deploy. Cloudflare remains DNS/CDN; do not touch production without approval.
+- Configure Render staging secrets/services and Cloudflare DNS/CDN when the required account access and domain details are available; do not touch production without approval.

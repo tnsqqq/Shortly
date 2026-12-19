@@ -25,7 +25,10 @@ function validate(schema) {
       }
     }
 
-    Object.assign(req, parts);
+    const writableParts = { ...parts };
+    delete writableParts.query;
+    Object.assign(req, writableParts);
+    req.validated = { ...req.validated, ...parts };
     next();
   };
 }

@@ -11,7 +11,7 @@ async function request(path, options = {}) {
   if (cookie) {
     headers.Cookie = cookie;
   }
-  const response = await fetch(`${baseUrl}${path}`, { ...options, headers });
+  const response = await fetch(`${baseUrl}${path}`, { ...options, headers, redirect: 'manual' });
   const setCookie = response.headers.get('set-cookie');
   if (setCookie) {
     cookie = setCookie.split(';', 1)[0];
@@ -83,18 +83,20 @@ async function main() {
 
   response = await request(`/api/urls/${encodeURIComponent(shortId)}/analytics?range=7d`);
   if (response.status !== 200) {
-    throw new Error(`analytics failed: ${response.status}`);
+    throw new Error(`analytics failed: ${response.status} ${JSON.stringify(response.body)}`);
   }
 
+  const expiresAt = Date.now() + 3000;
   response = await request(`/api/urls/${encodeURIComponent(shortId)}`, {
     method: 'PATCH',
     headers: { Origin: baseUrl },
-    body: JSON.stringify({ expiresAt: new Date(Date.now() - 60000).toISOString() }),
+    body: JSON.stringify({ expiresAt: new Date(expiresAt).toISOString() }),
   });
   if (response.status !== 200) {
-    throw new Error(`expiry patch failed: ${response.status}`);
+    throw new Error(`expiry patch failed: ${response.status} ${JSON.stringify(response.body)}`);
   }
 
+  await new Promise((resolve) => setTimeout(resolve, expiresAt - Date.now() + 500));
   response = await request(`/${shortId}`);
   if (response.status !== 410) {
     throw new Error(`expired redirect failed: ${response.status}`);

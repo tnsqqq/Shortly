@@ -206,12 +206,14 @@ test('expiring a link via PATCH makes the redirect return 410', async () => {
   const shortId = create.body.shortId;
   createdShortIds.push(shortId);
 
+  const expiresAt = new Date(Date.now() + 3000);
   const patch = await mutating(
     agent.patch(`/api/urls/${shortId}`),
   )
-    .send({ expiresAt: new Date(Date.now() - 60000).toISOString() });
+    .send({ expiresAt: expiresAt.toISOString() });
   assert.equal(patch.status, 200);
 
+  await new Promise((resolve) => setTimeout(resolve, expiresAt.getTime() - Date.now() + 250));
   const redirect = await request(app).get(`/${shortId}`);
   assert.equal(redirect.status, 410);
 });

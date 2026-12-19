@@ -1,11 +1,12 @@
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { RedisStore } = require('rate-limit-redis');
 const { redis } = require('../config/redis');
+const env = require('../config/env');
 
 function createStore() {
   return new RedisStore({
-    sendCommand: ({ command }) => {
-      if (redis.status !== 'ready') {
+    sendCommand: (...command) => {
+      if (env.NODE_ENV === 'test' && redis.status !== 'ready') {
         return Promise.reject(new Error('Redis not ready'));
       }
       return redis.call(command[0], ...command.slice(1));

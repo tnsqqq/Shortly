@@ -22,10 +22,7 @@ async function handleGenerateNewShortURL(req, res) {
 }
 
 async function handleListUrls(req, res) {
-  const entries = await listShortUrls(req.user.id, {
-    cursor: req.query.cursor,
-    limit: req.query.limit,
-  });
+  const entries = await listShortUrls(req.user.id, req.validated.query);
   res.json(entries);
 }
 
@@ -46,7 +43,7 @@ async function handleDeleteUrl(req, res) {
 }
 
 async function handleGetAnalytics(req, res) {
-  const result = await getUrlAnalytics(req.params.code, req.user.id, req.query.range);
+  const result = await getUrlAnalytics(req.params.code, req.user.id, req.validated.query.range);
   if (!result) {
     throw new AppError(404, 'Short URL not found');
   }
