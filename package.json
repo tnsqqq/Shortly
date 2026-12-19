@@ -16,6 +16,7 @@
     "test:coverage": "jest --coverage",
     "migrate": "node-pg-migrate up",
     "migrate:down": "node-pg-migrate down",
+    "migrate:unpooled": "node-pg-migrate up --database-url-var DATABASE_URL_UNPOOLED",
     "lint": "eslint src",
     "worker": "node src/worker.js",
     "smoke": "node scripts/smoke.js",
@@ -30,6 +31,7 @@
     ]
   },
   "dependencies": {
+    "@neon/config": "^1.18.1",
     "bcryptjs": "^3.0.3",
     "bullmq": "^6.7.14",
     "cookie-parser": "^1.4.7",

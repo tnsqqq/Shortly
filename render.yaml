@@ -4,21 +4,18 @@ services:
     runtime: node
     plan: starter
     buildCommand: npm ci
-    preDeployCommand: npm run migrate up
+    preDeployCommand: npm run migrate:unpooled
     startCommand: npm start
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        fromDatabase:
-          name: urlshortner-db
-          property: connectionString
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
       - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: urlshortner-redis
-          property: connectionString
+        sync: false
       - key: JWT_SECRET
         sync: false
       - key: CACHE_TTL_SECONDS
@@ -36,23 +33,8 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        fromDatabase:
-          name: urlshortner-db
-          property: connectionString
+        sync: false
       - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: urlshortner-redis
-          property: connectionString
+        sync: false
       - key: JWT_SECRET
         sync: false
-
-  - type: keyvalue
-    name: urlshortner-redis
-    plan: starter
-    ipAllowList: []
-    maxmemoryPolicy: noeviction
-
-databases:
-  - name: urlshortner-db
-    plan: basic-1gb

@@ -103,16 +103,18 @@ Current phase: 7 | Last completed: 6 | Branch: upgrade
 
 ## Known issues
 
-- Migration `002` and `003` could not be executed against a disposable Postgres (no Docker/Postgres in this environment); additive and reviewed, but `npm run migrate up/down` and DB-dependent integration tests run only when a live Postgres is available
+- Neon staging branch `staging` was created from `production` with a seven-day expiry; migrations `001`-`003` were applied using the direct/unpooled URL. Production was not modified.
 - DB-gated integration tests skip silently when `DATABASE_URL` is unreachable
 - Worker exit warning from Jest (supertest open handles); tests still pass
-- Live `autocannon` benchmarks not run (no Redis in this environment); see `docs/benchmarks.md` for the procedure
+- Upstash MCP config and skills were installed, but the current agent needs a reload and OAuth consent before creating a Redis database; no Redis URL is configured yet.
+- Staging `/health` confirmed Postgres and reported Redis unavailable; `npm run smoke` stopped on the expected HTTP 503. Complete staging verification and deployment remain pending.
+- Live `autocannon` benchmarks not run; see `docs/benchmarks.md` for the procedure
 
 ## Run commands
 
-install: npm ci | services: docker compose up -d | migrate: npm run migrate up
+install: npm ci | services: docker compose up -d | migrate: npm run migrate | Neon staging: npm run migrate:unpooled
 app: npm run dev | worker: npm run worker | tests: npm test | lint: npm run lint
 
 ## Next
 
-- Phase 7 (deployment prep complete; staging/cutover blocked): Docker, staging, cutover, docs; no production action performed
+- Finish Phase 7 staging: reload the agent and authorize Upstash, create Redis, set Render secrets, complete smoke test and deploy. Cloudflare remains DNS/CDN; do not touch production without approval.

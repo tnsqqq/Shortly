@@ -49,15 +49,22 @@ The redirect path resolves from Redis or PostgreSQL, then queues a privacy-consc
 ```bash
 npm ci
 docker compose up --build
-npm run migrate up
+npm run migrate
 npm test
 npm run lint
 npm run smoke
 ```
 
+The app loads `.env.local` first, then `.env`. For Neon, use the pooled
+`DATABASE_URL` for app traffic and `DATABASE_URL_UNPOOLED` for migrations.
+`REDIS_URL` should be the Upstash TCP URL (`rediss://...`), since BullMQ
+requires Redis-protocol connections. Keep these values in local ignored env
+files or the Render dashboard; never commit them.
+
 Required environment variables:
 
 - `DATABASE_URL`
+- `DATABASE_URL_UNPOOLED` (Neon migrations only)
 - `REDIS_URL`
 - `JWT_SECRET` (32 or more characters)
 - `PORT`
@@ -86,7 +93,7 @@ npm run worker
 Cutover requires explicit approval for backup, migration, deployment, and Cloudflare rollback. Before cutover:
 
 1. Create a disposable staging Neon/Postgres branch or local Docker database.
-2. Run `npm run migrate up`.
+2. Run `npm run migrate:unpooled`.
 3. Run `npm run smoke` against staging.
 4. Back up production with `pg_dump` or a provider snapshot.
 5. Run additive migrations on production.

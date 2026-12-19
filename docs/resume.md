@@ -3,5 +3,7 @@
 - Added Redis cache-aside and shared rate limiting with fail-open behavior.
 - Added idempotent click jobs, 90-day retention, and bounded owner-only analytics.
 - Added Jest/Supertest coverage, disposable DB/reset helpers, and GitHub Actions with Postgres 16 and Redis 7.
-- Added Docker Compose, a non-root Alpine image, and Render web/worker/Redis configuration.
+- Added Docker Compose, a non-root Alpine image, and Render web/worker configuration that expects Neon and Upstash secrets.
+- Created a seven-day Neon staging branch and applied migrations 001-003; production was not modified.
+- Local staging health verified Postgres, but Redis is not configured yet, so the complete smoke test and deployment remain blocked.
 - Measured live benchmark and staging smoke numbers will be added only after those environments are run.
